@@ -1,0 +1,27 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5069CE0C-0611-4ED8-A5E5-C44A6FC6B159}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LockIn.Desktop", "src\LockIn.Desktop\LockIn.Desktop.csproj", "{9DE44880-FCD0-452B-B804-F39A0CB04227}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9DE44880-FCD0-452B-B804-F39A0CB04227} = {5069CE0C-0611-4ED8-A5E5-C44A6FC6B159}
+	EndGlobalSection
+EndGlobal
