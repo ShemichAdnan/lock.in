@@ -23,6 +23,8 @@ Choose **Pause tracking** in the tray menu to save the current sessions and stop
 
 Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.
 
+The default build includes the .NET Desktop Runtime and places `LockIn.Desktop.exe` and its dependencies under the Windows architecture folder, such as `win-x64`. Keep those files together when launching the executable directly. Windows startup launches that graphical executable.
+
 LOCK.IN also saves and ends the current sessions when Windows locks or prepares to sleep. All counters pause until Windows is awake and unlocked. The next observation begins new sessions, so the locked or sleeping interval does not get added to the totals.
 
 ## Run locally

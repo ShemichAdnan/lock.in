@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace LockIn.Desktop;
@@ -42,15 +41,14 @@ internal sealed class WindowsStartup(string registryPath, Func<string> startupCo
     private static string CreateStartupCommand()
     {
         string assembly = typeof(App).Assembly.Location;
-        string runtimeHost = Path.GetFullPath(Path.Combine(
-            RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet.exe"));
-        if (assembly.Length > 0 && File.Exists(runtimeHost))
+        string? executable = assembly.Length == 0
+            ? Environment.ProcessPath
+            : Path.ChangeExtension(assembly, ".exe");
+        if (executable is null || !File.Exists(executable))
         {
-            return $"\"{runtimeHost}\" \"{assembly}\" {StartInTrayArgument}";
+            throw new InvalidOperationException("The LOCK.IN executable is unavailable.");
         }
 
-        string executable = Environment.ProcessPath
-            ?? throw new InvalidOperationException("The path to the current executable is unavailable.");
         return $"\"{executable}\" {StartInTrayArgument}";
     }
 }
