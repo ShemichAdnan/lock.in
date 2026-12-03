@@ -4,7 +4,7 @@ LOCK.IN is a Windows desktop project for understanding how you spend time in dif
 
 ## Current status
 
-The desktop window shows the foreground process and its current session duration, refreshing about once a second. Switching processes completes one session and starts another. Completed sessions are shown for the current run. Idle detection and persistent storage are planned for later milestones.
+The desktop window shows the foreground process and its current session duration, refreshing about once a second. Switching processes completes one session and starts another. Tracking pauses after 60 seconds without keyboard or mouse input and starts a fresh session when input resumes. Completed sessions are shown for the current run.
 
 ## Run locally
 
@@ -16,6 +16,8 @@ dotnet run --project src/LockIn.Desktop
 ```
 
 To try the live preview, keep LOCK.IN visible next to another window and switch between them. Watch the current session timer and the completed sessions list.
+
+To check idle detection, leave the computer untouched for one minute, then move the mouse. The current session display changes from paused to a new timer.
 
 ## First milestones
 

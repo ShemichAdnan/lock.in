@@ -6,7 +6,7 @@ namespace LockIn.Desktop;
 
 public partial class MainWindow : Window
 {
-    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System);
+    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System, TimeSpan.FromMinutes(1));
     private readonly DispatcherTimer foregroundTimer = new()
     {
         Interval = TimeSpan.FromSeconds(1)
@@ -31,12 +31,16 @@ public partial class MainWindow : Window
     private void RefreshForegroundApplication(object? sender, EventArgs e)
     {
         string? processName = ForegroundApplicationReader.ReadProcessName();
-        CompletedApplicationSession? completedSession = sessionTracker.Observe(processName);
+        TimeSpan? idleDuration = InputIdleReader.ReadIdleDuration();
+        CompletedApplicationSession? completedSession = sessionTracker.Observe(processName, idleDuration);
 
         ForegroundProcessName.Text = processName ?? "No foreground application detected";
-        CurrentSessionDuration.Text = processName is null
-            ? "—"
-            : FormatDuration(sessionTracker.CurrentDuration);
+        CurrentSessionDuration.Text = (sessionTracker.IsIdle, processName) switch
+        {
+            (true, _) => "Paused due to inactivity",
+            (_, null) => "—",
+            _ => FormatDuration(sessionTracker.CurrentDuration)
+        };
 
         if (completedSession is not null)
         {

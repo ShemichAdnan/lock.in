@@ -1,16 +1,28 @@
 namespace LockIn.Desktop.Tracking;
 
-internal sealed class ActivitySessionTracker(TimeProvider clock)
+internal sealed class ActivitySessionTracker(TimeProvider clock, TimeSpan idleThreshold)
 {
     private string? currentProcessName;
     private long startedAt;
 
     public TimeSpan CurrentDuration { get; private set; }
+    public bool IsIdle { get; private set; }
 
-    public CompletedApplicationSession? Observe(string? processName)
+    public CompletedApplicationSession? Observe(string? foregroundProcessName, TimeSpan? idleDuration)
     {
         long now = clock.GetTimestamp();
-        if (string.Equals(currentProcessName, processName, StringComparison.OrdinalIgnoreCase))
+        TimeSpan timeBeyondIdleThreshold = TimeSpan.Zero;
+        if (idleDuration is TimeSpan idleFor)
+        {
+            IsIdle = idleFor >= idleThreshold;
+            if (IsIdle)
+            {
+                timeBeyondIdleThreshold = idleFor - idleThreshold;
+            }
+        }
+
+        string? activeProcessName = IsIdle ? null : foregroundProcessName;
+        if (string.Equals(currentProcessName, activeProcessName, StringComparison.OrdinalIgnoreCase))
         {
             CurrentDuration = currentProcessName is null
                 ? TimeSpan.Zero
@@ -18,11 +30,14 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
             return null;
         }
 
-        CompletedApplicationSession? completedSession = currentProcessName is null
-            ? null
-            : new(currentProcessName, clock.GetElapsedTime(startedAt, now));
+        CompletedApplicationSession? completedSession = null;
+        if (currentProcessName is not null)
+        {
+            TimeSpan duration = clock.GetElapsedTime(startedAt, now) - timeBeyondIdleThreshold;
+            completedSession = new(currentProcessName, duration < TimeSpan.Zero ? TimeSpan.Zero : duration);
+        }
 
-        currentProcessName = processName;
+        currentProcessName = activeProcessName;
         startedAt = now;
         CurrentDuration = TimeSpan.Zero;
         return completedSession;
