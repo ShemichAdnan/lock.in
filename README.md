@@ -17,6 +17,8 @@ LOCK.IN tracks several activity metrics. Multiple windows with the same process 
 
 Total estimated use credits at most one app per second. Open and media time can overlap across apps. Active and completed sessions are saved to local SQLite about every five seconds and on close. Earlier records keep their open time. Their additional metrics are unknown and excluded from the estimated total.
 
+LOCK.IN also saves and ends the current sessions when Windows locks or prepares to sleep. All counters pause until Windows is awake and unlocked. The next observation begins new sessions, so the locked or sleeping interval does not get added to the totals.
+
 ## Run locally
 
 On Windows 10 version 2004 or later with the .NET 10 SDK installed, run these commands from the repository root.
@@ -28,12 +30,14 @@ dotnet run --project src/LockIn.Desktop
 
 To try the tracker, open two apps and switch focus between them. Open time grows for both, while focus and estimated time can differ. Close a window and restart LOCK.IN to see its saved session in the recent list.
 
+To check the pause, lock Windows with `Win+L` and unlock it after a short wait. The earlier sessions should appear in the recent list, and the open app counters should start fresh.
+
 The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windows about once a second while it is running, so very brief openings can fall between samples. The list is based on desktop windows, so a background service or a tray-only app without an open window is outside its scope.
 
 ## First milestones
 
 1. Track focus, open time, and playback, and store estimated use in local SQLite.
-2. Handle lock and sleep transitions and keep tracking when the dashboard is closed.
+2. Handle lock and sleep transitions, then keep tracking when the dashboard is closed.
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
 
 ## Estimating use

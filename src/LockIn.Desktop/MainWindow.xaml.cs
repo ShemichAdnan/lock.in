@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using LockIn.Desktop.Storage;
 using LockIn.Desktop.Tracking;
@@ -11,7 +12,7 @@ public partial class MainWindow : Window
     private const int VisibleHistoryLimit = 50;
     private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(5);
     private readonly SessionStore sessionStore;
-    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System);
+    private readonly ActivitySessionTracker sessionTracker = new(new WindowsAwakeClock());
     private readonly MediaActivityReader mediaReader = new();
     private readonly TimeSpan previousEstimated;
     private readonly TimeSpan previousIdle;
@@ -21,6 +22,9 @@ public partial class MainWindow : Window
         Interval = TimeSpan.FromSeconds(1)
     };
     private long lastSaveAttempt = TimeProvider.System.GetTimestamp();
+    private WindowsActivityMonitor? windowsMonitor;
+    private bool trackingPaused;
+    private bool checkpointNeedsRetry;
 
     internal MainWindow(SessionStore sessionStore)
     {
@@ -36,6 +40,18 @@ public partial class MainWindow : Window
 
         Loaded += ConnectMedia;
         activityTimer.Tick += RefreshApplications;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
+            windowsMonitor = new(source);
+            windowsMonitor.PauseChanged += UpdateTrackingState;
+        }
+
+        UpdateTrackingState(this, EventArgs.Empty);
         activityTimer.Start();
     }
 
@@ -43,8 +59,14 @@ public partial class MainWindow : Window
     {
         activityTimer.Stop();
         activityTimer.Tick -= RefreshApplications;
-        pendingSessions.AddRange(sessionTracker.Finish().Completed);
-        if (!SaveSessions(pendingSessions))
+        if (windowsMonitor is not null)
+        {
+            windowsMonitor.PauseChanged -= UpdateTrackingState;
+            windowsMonitor.Dispose();
+        }
+
+        pendingSessions.AddRange(sessionTracker.Finish());
+        if (!SaveCheckpoint([]))
         {
             MessageBox.Show("The last recorded sessions could not be saved.",
                 "LOCK.IN", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -60,6 +82,21 @@ public partial class MainWindow : Window
 
     private void RefreshApplications(object? sender, EventArgs e)
     {
+        if (windowsMonitor?.HasSessionNotifications != true)
+        {
+            windowsMonitor?.RetrySessionRegistration();
+            UpdateTrackingState(this, EventArgs.Empty);
+        }
+
+        if (trackingPaused)
+        {
+            if (checkpointNeedsRetry && CheckpointIsDue())
+            {
+                SaveCheckpoint([]);
+            }
+            return;
+        }
+
         OpenApplications? applications = ApplicationWindowReader.Read();
         if (applications is null)
         {
@@ -77,7 +114,40 @@ public partial class MainWindow : Window
             .Select(ToRow)
             .ToArray();
 
-        foreach (ApplicationSession session in snapshot.Completed)
+        AddToHistory(snapshot.Completed);
+        if (CheckpointIsDue())
+        {
+            SaveCheckpoint(snapshot.Open);
+        }
+    }
+
+    private void UpdateTrackingState(object? sender, EventArgs e)
+    {
+        WindowsPauseReason reasons = windowsMonitor?.PauseReasons ?? WindowsPauseReason.None;
+        bool wasPaused = trackingPaused;
+        trackingPaused = reasons != WindowsPauseReason.None;
+        TrackingStatus.Text = reasons switch
+        {
+            _ when (reasons & WindowsPauseReason.Suspended) != 0 => "Tracking paused while Windows is asleep.",
+            _ when (reasons & WindowsPauseReason.Locked) != 0 => "Tracking paused while Windows is locked.",
+            _ when windowsMonitor?.HasSessionNotifications != true => "Windows lock notifications are unavailable.",
+            _ => ""
+        };
+
+        if (trackingPaused && !wasPaused)
+        {
+            AddToHistory(sessionTracker.Finish());
+            OpenSessions.ItemsSource = null;
+            ForegroundProcessName.Text = "—";
+            MediaStatus.Text = "";
+            UpdateTotals();
+            SaveCheckpoint([]);
+        }
+    }
+
+    private void AddToHistory(IEnumerable<ApplicationSession> completed)
+    {
+        foreach (ApplicationSession session in completed)
         {
             pendingSessions.Add(session);
             RecentSessions.Items.Insert(0, FormatHistory(session));
@@ -86,27 +156,24 @@ public partial class MainWindow : Window
                 RecentSessions.Items.RemoveAt(VisibleHistoryLimit);
             }
         }
-
-        if (TimeProvider.System.GetElapsedTime(lastSaveAttempt) >= SaveInterval)
-        {
-            lastSaveAttempt = TimeProvider.System.GetTimestamp();
-            if (SaveSessions(pendingSessions.Concat(snapshot.Open)))
-            {
-                pendingSessions.Clear();
-            }
-        }
     }
 
-    private bool SaveSessions(IEnumerable<ApplicationSession> sessions)
+    private bool CheckpointIsDue() => TimeProvider.System.GetElapsedTime(lastSaveAttempt) >= SaveInterval;
+
+    private bool SaveCheckpoint(IEnumerable<ApplicationSession> openSessions)
     {
+        lastSaveAttempt = TimeProvider.System.GetTimestamp();
         try
         {
-            sessionStore.Save(sessions, sessionTracker.RunId, sessionTracker.IdleDuration);
+            sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration);
+            pendingSessions.Clear();
+            checkpointNeedsRetry = false;
             SavingStatus.Text = "";
             return true;
         }
         catch (SqliteException)
         {
+            checkpointNeedsRetry = true;
             SavingStatus.Text = "Unable to save activity. LOCK.IN will retry.";
             return false;
         }

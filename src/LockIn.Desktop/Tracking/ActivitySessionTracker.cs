@@ -41,10 +41,17 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         return new(openSessions.Values.ToArray(), completed);
     }
 
-    public ActivitySnapshot Finish()
+    public IReadOnlyList<ApplicationSession> Finish()
     {
-        var empty = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return Observe(new(new(empty, new Dictionary<string, long>(), null), new(false, empty, empty), null));
+        if (previous is not null)
+        {
+            TrackInterval(previous, clock.GetElapsedTime(previousTimestamp));
+            previous = null;
+        }
+
+        ApplicationSession[] completed = openSessions.Values.ToArray();
+        openSessions.Clear();
+        return completed;
     }
 
     private void TrackInterval(ActivitySignals signals, TimeSpan duration)

@@ -23,6 +23,7 @@
                        TextWrapping="Wrap" />
             <TextBlock x:Name="EstimatedTotal" Margin="0,12,0,0" FontSize="16" FontWeight="SemiBold" />
             <TextBlock x:Name="IdleTotal" Margin="0,4,0,0" />
+            <TextBlock x:Name="TrackingStatus" TextWrapping="Wrap" />
             <TextBlock x:Name="MediaStatus" TextWrapping="Wrap" />
         </StackPanel>
 
