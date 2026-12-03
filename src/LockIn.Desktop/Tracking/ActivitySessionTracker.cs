@@ -2,44 +2,77 @@ namespace LockIn.Desktop.Tracking;
 
 internal sealed class ActivitySessionTracker(TimeProvider clock)
 {
-    private readonly Dictionary<string, SessionStart> openSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ApplicationSession> openSessions = new(StringComparer.OrdinalIgnoreCase);
+    private ActivitySignals? previous;
+    private long previousTimestamp;
 
-    public ActivitySnapshot Observe(IReadOnlySet<string> openProcessNames)
+    public Guid RunId { get; } = Guid.NewGuid();
+    public TimeSpan IdleDuration { get; private set; }
+    public TimeSpan EstimatedDuration { get; private set; }
+
+    public ActivitySnapshot Observe(ActivitySignals signals)
     {
         long now = clock.GetTimestamp();
         DateTimeOffset startedAt = clock.GetUtcNow();
+        if (previous is not null)
+        {
+            TrackInterval(previous, clock.GetElapsedTime(previousTimestamp, now));
+        }
+
+        IReadOnlySet<string> openProcessNames = signals.Applications.ProcessNames;
         var completed = new List<ApplicationSession>();
 
         foreach (string name in openSessions.Keys.Where(name => !openProcessNames.Contains(name)).ToArray())
         {
-            openSessions.Remove(name, out SessionStart start);
-            completed.Add(CreateSession(name, start, now));
+            completed.Add(openSessions[name]);
+            openSessions.Remove(name);
         }
 
         foreach (string name in openProcessNames)
         {
             if (!openSessions.ContainsKey(name))
             {
-                openSessions.Add(name, new(Guid.NewGuid(), startedAt, now));
+                openSessions.Add(name, new(Guid.NewGuid(), name, startedAt, TimeSpan.Zero, new SessionMetrics()));
             }
         }
 
-        ApplicationSession[] open = openSessions
-            .Select(pair => CreateSession(pair.Key, pair.Value, now))
-            .ToArray();
-
-        return new(open, completed);
+        previousTimestamp = now;
+        previous = signals;
+        return new(openSessions.Values.ToArray(), completed);
     }
 
-    private ApplicationSession CreateSession(string name, SessionStart start, long now)
+    public ActivitySnapshot Finish()
     {
-        return new(start.Id, name, start.StartedAt, clock.GetElapsedTime(start.Timestamp, now));
+        var empty = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return Observe(new(new(empty, new Dictionary<string, long>(), null), new(false, empty, empty), null));
     }
 
-    private readonly record struct SessionStart(Guid Id, DateTimeOffset StartedAt, long Timestamp);
+    private void TrackInterval(ActivitySignals signals, TimeSpan duration)
+    {
+        ActivityEstimate estimate = ActivityEstimator.Estimate(signals, duration);
+        IdleDuration += estimate.IdleDuration;
+        foreach (string name in openSessions.Keys.ToArray())
+        {
+            ApplicationSession session = openSessions[name];
+            SessionMetrics metrics = session.Metrics.GetValueOrDefault();
+            TimeSpan estimated = estimate.ForApplication(name);
+            TimeSpan foreground = StringComparer.OrdinalIgnoreCase.Equals(name, signals.Applications.ForegroundProcessName)
+                ? duration
+                : TimeSpan.Zero;
+            TimeSpan media = signals.Media.Playing.Contains(name) ? duration : TimeSpan.Zero;
+            openSessions[name] = session with
+            {
+                Duration = session.Duration + duration,
+                Metrics = new(metrics.Foreground + foreground, metrics.Media + media, metrics.Estimated + estimated)
+            };
+            EstimatedDuration += estimated;
+        }
+    }
 }
 
-internal sealed record ApplicationSession(Guid Id, string ProcessName, DateTimeOffset StartedAt, TimeSpan Duration);
+internal readonly record struct SessionMetrics(TimeSpan Foreground, TimeSpan Media, TimeSpan Estimated);
+internal sealed record ApplicationSession(Guid Id, string ProcessName, DateTimeOffset StartedAt,
+    TimeSpan Duration, SessionMetrics? Metrics);
 
 internal sealed record ActivitySnapshot(
     IReadOnlyList<ApplicationSession> Open,

@@ -4,33 +4,44 @@ LOCK.IN is a Windows desktop project for understanding how you spend time in dif
 
 ## Current status
 
-LOCK.IN measures how long each application has a desktop window open. Open windows count in parallel, including minimized and covered windows, and the clock keeps running without keyboard or mouse input. Multiple windows with the same process name share one timer. The foreground label is informational.
+LOCK.IN tracks several activity metrics. Multiple windows with the same process name share one session.
 
-The window shows active timers and recent sessions. LOCK.IN saves active and completed sessions to a local SQLite database at approximately five-second intervals and when it closes. After a crash, the last successful save is available when LOCK.IN restarts.
+| Metric | Meaning |
+| --- | --- |
+| Open | Time with a desktop window open, including minimized or covered windows. |
+| Focus | Part of open time for which Windows reports the process in the foreground. |
+| Background | Open time minus focus time. |
+| Media | Time Windows reports a matching media session as playing. |
+| Estimated | Time allocated to this application by the activity rules below. |
+| Time without input | Computer-wide time beyond two minutes without keyboard or mouse input. This can overlap with playback. |
+
+Total estimated use credits at most one app per second. Open and media time can overlap across apps. Active and completed sessions are saved to local SQLite about every five seconds and on close. Earlier records keep their open time. Their additional metrics are unknown and excluded from the estimated total.
 
 ## Run locally
 
-On Windows with the .NET 10 SDK installed, run these commands from the repository root.
+On Windows 10 version 2004 or later with the .NET 10 SDK installed, run these commands from the repository root.
 
 ```powershell
 dotnet build LockIn.sln
 dotnet run --project src/LockIn.Desktop
 ```
 
-To try the tracker, open two apps and minimize one. Both timers should keep running. Close a window and restart LOCK.IN to see its saved session in the recent list.
+To try the tracker, open two apps and switch focus between them. Open time grows for both, while focus and estimated time can differ. Close a window and restart LOCK.IN to see its saved session in the recent list.
 
 The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windows about once a second while it is running, so very brief openings can fall between samples. The list is based on desktop windows, so a background service or a tray-only app without an open window is outside its scope.
 
 ## First milestones
 
-1. Measure each open application's elapsed time and store its sessions in local SQLite.
+1. Track focus, open time, and playback, and store estimated use in local SQLite.
 2. Handle lock and sleep transitions and keep tracking when the dashboard is closed.
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
 
-## Open apps and side-by-side windows
+## Estimating use
 
-- If Visual Studio and Chrome are open side by side for one minute, each app records one minute. Report any future whole-computer total separately, because the same clock minute can belong to multiple apps.
-- A video can play or a document can stay open while there is no input. Both count as open time.
+- Recent input favors the focused app. That app gets up to two minutes of estimated time after the last input, or continues to receive credit when it is itself reporting playback.
+- After 15 seconds without input, a single plausible playback window can take priority. This includes Windows-reported video with a non-minimized window, or playback in a sufficiently large non-minimized Chromium browser window. Window size is a hint because Chromium can report video as music and Windows cannot tell which window the user is watching.
+- Background music is still recorded as media time while another app is actively used. If several playback apps are plausible, the engine falls back to the focused app and input rules.
+- Media detection depends on apps exposing a Windows media session with a recognizable app identity. Voice calls and unreported or unmatched playback can be absent. Reading without input eventually becomes ambiguous, so the open and focus clocks remain available.
 
 ## Design goals
 

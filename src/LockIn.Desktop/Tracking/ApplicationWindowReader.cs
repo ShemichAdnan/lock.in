@@ -16,26 +16,34 @@ internal static class ApplicationWindowReader
     public static OpenApplications? Read()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var windowAreas = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var processNames = new Dictionary<uint, string?>();
         nint shell = GetShellWindow();
         nint foreground = GetForegroundWindow();
 
         bool completed = EnumWindows((window, _) =>
         {
-            if (window != shell && IsApplicationWindow(window) &&
+            if (window != shell && IsApplicationWindow(window, out uint cloak) &&
                 ReadProcessName(window, processNames) is string name)
             {
                 names.Add(name);
+                if (cloak == 0 && !IsIconic(window) && GetWindowRect(window, out WindowRect rect))
+                {
+                    long area = Math.Max(0L, (long)rect.Right - rect.Left) *
+                                Math.Max(0L, (long)rect.Bottom - rect.Top);
+                    windowAreas[name] = Math.Max(windowAreas.GetValueOrDefault(name), area);
+                }
             }
 
             return true;
         }, 0);
 
-        return completed ? new(names, ReadProcessName(foreground, processNames)) : null;
+        return completed ? new(names, windowAreas, ReadProcessName(foreground, processNames)) : null;
     }
 
-    private static bool IsApplicationWindow(nint window)
+    private static bool IsApplicationWindow(nint window, out uint cloak)
     {
+        cloak = 0;
         if (!IsWindowVisible(window))
         {
             return false;
@@ -45,9 +53,16 @@ internal static class ApplicationWindowReader
         bool appearsOnTaskbar = (style & AppWindow) != 0 ||
             ((style & ToolWindow) == 0 && GetWindow(window, OwnerWindow) == 0 &&
              GetWindowTextLengthW(window) > 0);
-        return appearsOnTaskbar &&
-            (DwmGetWindowAttribute(window, CloakedAttribute, out uint cloak, sizeof(uint)) != 0 ||
-             (cloak & AppOrInheritedCloak) == 0);
+        if (!appearsOnTaskbar)
+        {
+            return false;
+        }
+
+        if (DwmGetWindowAttribute(window, CloakedAttribute, out cloak, sizeof(uint)) != 0)
+        {
+            cloak = 0;
+        }
+        return (cloak & AppOrInheritedCloak) == 0;
     }
 
     private static string? ReadProcessName(nint window, Dictionary<uint, string?> processNames)
@@ -124,6 +139,23 @@ internal static class ApplicationWindowReader
     private static extern bool IsWindowVisible(nint window);
 
     [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(nint window);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out WindowRect rect);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
     private static extern int GetWindowLongW(nint window, int index);
 
     [DllImport("user32.dll", ExactSpelling = true)]
@@ -142,4 +174,7 @@ internal static class ApplicationWindowReader
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 }
 
-internal sealed record OpenApplications(IReadOnlySet<string> ProcessNames, string? ForegroundProcessName);
+internal sealed record OpenApplications(
+    IReadOnlySet<string> ProcessNames,
+    IReadOnlyDictionary<string, long> WindowAreas,
+    string? ForegroundProcessName);
