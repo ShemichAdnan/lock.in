@@ -6,6 +6,7 @@ namespace LockIn.Desktop;
 
 public partial class MainWindow : Window
 {
+    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System);
     private readonly DispatcherTimer foregroundTimer = new()
     {
         Interval = TimeSpan.FromSeconds(1)
@@ -29,7 +30,23 @@ public partial class MainWindow : Window
 
     private void RefreshForegroundApplication(object? sender, EventArgs e)
     {
-        ForegroundProcessName.Text = ForegroundApplicationReader.ReadProcessName()
-            ?? "No foreground application detected";
+        string? processName = ForegroundApplicationReader.ReadProcessName();
+        CompletedApplicationSession? completedSession = sessionTracker.Observe(processName);
+
+        ForegroundProcessName.Text = processName ?? "No foreground application detected";
+        CurrentSessionDuration.Text = processName is null
+            ? "—"
+            : FormatDuration(sessionTracker.CurrentDuration);
+
+        if (completedSession is not null)
+        {
+            CompletedSessions.Items.Insert(
+                0, $"{completedSession.ProcessName} · {FormatDuration(completedSession.Duration)}");
+        }
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        return $"{(long)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}";
     }
 }

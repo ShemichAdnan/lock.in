@@ -4,7 +4,7 @@ LOCK.IN is a Windows desktop project for understanding how you spend time in dif
 
 ## Current status
 
-The desktop window shows the Windows process name for the foreground application and refreshes about once a second. Usage duration and storage are planned for later milestones.
+The desktop window shows the foreground process and its current session duration, refreshing about once a second. Switching processes completes one session and starts another. Completed sessions are shown for the current run. Idle detection and persistent storage are planned for later milestones.
 
 ## Run locally
 
@@ -15,13 +15,19 @@ dotnet build LockIn.sln
 dotnet run --project src/LockIn.Desktop
 ```
 
-To try the live preview, keep LOCK.IN visible next to another window and click the other window. LOCK.IN updates to show the process that owns it.
+To try the live preview, keep LOCK.IN visible next to another window and switch between them. Watch the current session timer and the completed sessions list.
 
 ## First milestones
 
 1. Measure time in the foreground application and account for idle time, screen lock, and sleep.
 2. Store usage sessions in a local SQLite database and keep tracking when the dashboard is closed.
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
+
+## Open apps and side-by-side windows
+
+- Show open applications with user-facing windows, including apps in the background or minimized. Indicate which app currently has focus.
+- Treat open state and measured time as separate information. If Visual Studio has focus while Chrome is visible beside it, the current tracker credits Visual Studio. Windows focus alone cannot tell which screen area someone is reading.
+- Consider a manual activity choice for reading or watching an app without moving focus. Define how it should interact with idle detection and keep totals from counting the same seconds twice.
 
 ## Design goals
 
