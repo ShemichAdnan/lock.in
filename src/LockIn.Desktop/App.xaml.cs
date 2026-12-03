@@ -37,7 +37,7 @@ public partial class App : Application
         var dashboard = new MainWindow(sessionStore);
         MainWindow = dashboard;
 
-        trayIcon = new(ShowDashboard, ExitFromTray);
+        trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, ExitFromTray);
         dashboard.Closing += HideDashboardOnClose;
         dashboard.Show();
     }

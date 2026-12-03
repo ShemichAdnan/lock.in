@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     };
     private long lastSaveAttempt = TimeProvider.System.GetTimestamp();
     private WindowsActivityMonitor? windowsMonitor;
+    private bool manuallyPaused;
     private bool trackingPaused;
     private bool checkpointNeedsRetry;
 
@@ -40,6 +41,13 @@ public partial class MainWindow : Window
 
         Loaded += ConnectMedia;
         activityTimer.Tick += RefreshApplications;
+    }
+
+    internal bool ToggleManualPause()
+    {
+        manuallyPaused = !manuallyPaused;
+        UpdateTrackingState(this, EventArgs.Empty);
+        return manuallyPaused;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -125,11 +133,12 @@ public partial class MainWindow : Window
     {
         WindowsPauseReason reasons = windowsMonitor?.PauseReasons ?? WindowsPauseReason.None;
         bool wasPaused = trackingPaused;
-        trackingPaused = reasons != WindowsPauseReason.None;
+        trackingPaused = manuallyPaused || reasons != WindowsPauseReason.None;
         TrackingStatus.Text = reasons switch
         {
             _ when (reasons & WindowsPauseReason.Suspended) != 0 => "Tracking paused while Windows is asleep.",
             _ when (reasons & WindowsPauseReason.Locked) != 0 => "Tracking paused while Windows is locked.",
+            _ when manuallyPaused => "Tracking paused. Resume it from the LOCK.IN tray menu.",
             _ when windowsMonitor?.HasSessionNotifications != true => "Windows lock notifications are unavailable.",
             _ => ""
         };
