@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using LockIn.Desktop.Storage;
@@ -8,6 +9,8 @@ namespace LockIn.Desktop;
 public partial class App : Application
 {
     private SessionStore? sessionStore;
+    private TrayIcon? trayIcon;
+    private bool exitRequested;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -18,9 +21,7 @@ public partial class App : Application
             "LockIn", "activity.db");
         try
         {
-            sessionStore = new(databasePath);
-            MainWindow = new MainWindow(sessionStore);
-            MainWindow.Show();
+            StartDashboard(databasePath);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
         {
@@ -30,8 +31,62 @@ public partial class App : Application
         }
     }
 
+    private void StartDashboard(string databasePath)
+    {
+        sessionStore = new(databasePath);
+        var dashboard = new MainWindow(sessionStore);
+        MainWindow = dashboard;
+
+        trayIcon = new(ShowDashboard, ExitFromTray);
+        dashboard.Closing += HideDashboardOnClose;
+        dashboard.Show();
+    }
+
+    private void HideDashboardOnClose(object? sender, CancelEventArgs e)
+    {
+        if (!exitRequested && sender is Window dashboard)
+        {
+            e.Cancel = true;
+            dashboard.Hide();
+        }
+    }
+
+    private void ShowDashboard()
+    {
+        if (exitRequested || MainWindow is not Window dashboard)
+        {
+            return;
+        }
+
+        if (!dashboard.IsVisible)
+        {
+            dashboard.Show();
+        }
+        if (dashboard.WindowState == WindowState.Minimized)
+        {
+            dashboard.WindowState = WindowState.Normal;
+        }
+        dashboard.Activate();
+    }
+
+    private void ExitFromTray()
+    {
+        exitRequested = true;
+        Shutdown();
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (!e.Cancel)
+        {
+            exitRequested = true;
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        trayIcon?.Dispose();
         sessionStore?.Dispose();
         base.OnExit(e);
     }
