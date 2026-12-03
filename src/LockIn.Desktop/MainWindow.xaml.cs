@@ -1,56 +1,105 @@
 using System.Windows;
 using System.Windows.Threading;
+using LockIn.Desktop.Storage;
 using LockIn.Desktop.Tracking;
+using Microsoft.Data.Sqlite;
 
 namespace LockIn.Desktop;
 
 public partial class MainWindow : Window
 {
-    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System, TimeSpan.FromMinutes(1));
-    private readonly DispatcherTimer foregroundTimer = new()
+    private const int VisibleHistoryLimit = 50;
+    private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(5);
+    private readonly SessionStore sessionStore;
+    private readonly ActivitySessionTracker sessionTracker = new(TimeProvider.System);
+    private readonly List<ApplicationSession> pendingSessions = [];
+    private readonly DispatcherTimer activityTimer = new()
     {
         Interval = TimeSpan.FromSeconds(1)
     };
+    private long lastSaveAttempt = TimeProvider.System.GetTimestamp();
 
-    public MainWindow()
+    internal MainWindow(SessionStore sessionStore)
     {
         InitializeComponent();
+        this.sessionStore = sessionStore;
 
-        foregroundTimer.Tick += RefreshForegroundApplication;
-        RefreshForegroundApplication(this, EventArgs.Empty);
-        foregroundTimer.Start();
+        foreach (ApplicationSession session in sessionStore.ReadRecent(VisibleHistoryLimit))
+        {
+            RecentSessions.Items.Add(FormatSession(session));
+        }
+
+        activityTimer.Tick += RefreshApplications;
+        activityTimer.Start();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        foregroundTimer.Stop();
-        foregroundTimer.Tick -= RefreshForegroundApplication;
+        activityTimer.Stop();
+        activityTimer.Tick -= RefreshApplications;
+        pendingSessions.AddRange(sessionTracker.Observe(new HashSet<string>()).Completed);
+        if (!SaveSessions(pendingSessions))
+        {
+            MessageBox.Show("The last recorded sessions could not be saved.",
+                "LOCK.IN", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         base.OnClosed(e);
     }
 
-    private void RefreshForegroundApplication(object? sender, EventArgs e)
+    private void RefreshApplications(object? sender, EventArgs e)
     {
-        string? processName = ForegroundApplicationReader.ReadProcessName();
-        TimeSpan? idleDuration = InputIdleReader.ReadIdleDuration();
-        CompletedApplicationSession? completedSession = sessionTracker.Observe(processName, idleDuration);
-
-        ForegroundProcessName.Text = processName ?? "No foreground application detected";
-        CurrentSessionDuration.Text = (sessionTracker.IsIdle, processName) switch
+        OpenApplications? applications = ApplicationWindowReader.Read();
+        if (applications is null)
         {
-            (true, _) => "Paused due to inactivity",
-            (_, null) => "—",
-            _ => FormatDuration(sessionTracker.CurrentDuration)
-        };
+            return;
+        }
 
-        if (completedSession is not null)
+        ActivitySnapshot snapshot = sessionTracker.Observe(applications.ProcessNames);
+        ForegroundProcessName.Text = applications.ForegroundProcessName ?? "No foreground application detected";
+
+        OpenSessions.ItemsSource = snapshot.Open
+            .OrderBy(session => session.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(FormatSession)
+            .ToArray();
+
+        foreach (ApplicationSession session in snapshot.Completed)
         {
-            CompletedSessions.Items.Insert(
-                0, $"{completedSession.ProcessName} · {FormatDuration(completedSession.Duration)}");
+            pendingSessions.Add(session);
+            RecentSessions.Items.Insert(0, FormatSession(session));
+            if (RecentSessions.Items.Count > VisibleHistoryLimit)
+            {
+                RecentSessions.Items.RemoveAt(VisibleHistoryLimit);
+            }
+        }
+
+        if (TimeProvider.System.GetElapsedTime(lastSaveAttempt) >= SaveInterval)
+        {
+            lastSaveAttempt = TimeProvider.System.GetTimestamp();
+            if (SaveSessions(pendingSessions.Concat(snapshot.Open)))
+            {
+                pendingSessions.Clear();
+            }
         }
     }
 
-    private static string FormatDuration(TimeSpan duration)
+    private bool SaveSessions(IEnumerable<ApplicationSession> sessions)
     {
-        return $"{(long)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}";
+        try
+        {
+            sessionStore.Save(sessions);
+            SavingStatus.Text = "";
+            return true;
+        }
+        catch (SqliteException)
+        {
+            SavingStatus.Text = "Unable to save activity. LOCK.IN will retry.";
+            return false;
+        }
+    }
+
+    private static string FormatSession(ApplicationSession session)
+    {
+        TimeSpan duration = session.Duration;
+        return $"{session.ProcessName} · {(long)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}";
     }
 }

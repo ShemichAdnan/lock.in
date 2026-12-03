@@ -10,6 +10,9 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <StackPanel>
@@ -18,11 +21,12 @@
                        Margin="0,4,0,0"
                        FontSize="24"
                        TextWrapping="Wrap" />
-            <TextBlock Text="Current session" Margin="0,12,0,0" />
-            <TextBlock x:Name="CurrentSessionDuration" FontSize="20" />
         </StackPanel>
 
-        <TextBlock Grid.Row="1" Margin="0,20,0,6" Text="Completed sessions" FontSize="16" />
-        <ListBox x:Name="CompletedSessions" Grid.Row="2" AutomationProperties.Name="Completed sessions" />
+        <TextBlock Grid.Row="1" Margin="0,20,0,6" Text="Open applications · current session" FontSize="16" />
+        <ListBox x:Name="OpenSessions" Grid.Row="2" AutomationProperties.Name="Open applications" />
+        <TextBlock Grid.Row="3" Margin="0,20,0,6" Text="Recent sessions" FontSize="16" />
+        <ListBox x:Name="RecentSessions" Grid.Row="4" AutomationProperties.Name="Recent sessions" />
+        <TextBlock x:Name="SavingStatus" Grid.Row="5" Foreground="DarkRed" TextWrapping="Wrap" />
     </Grid>
 </Window>

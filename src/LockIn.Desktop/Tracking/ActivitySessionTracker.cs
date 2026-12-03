@@ -1,47 +1,46 @@
 namespace LockIn.Desktop.Tracking;
 
-internal sealed class ActivitySessionTracker(TimeProvider clock, TimeSpan idleThreshold)
+internal sealed class ActivitySessionTracker(TimeProvider clock)
 {
-    private string? currentProcessName;
-    private long startedAt;
+    private readonly Dictionary<string, SessionStart> openSessions = new(StringComparer.OrdinalIgnoreCase);
 
-    public TimeSpan CurrentDuration { get; private set; }
-    public bool IsIdle { get; private set; }
-
-    public CompletedApplicationSession? Observe(string? foregroundProcessName, TimeSpan? idleDuration)
+    public ActivitySnapshot Observe(IReadOnlySet<string> openProcessNames)
     {
         long now = clock.GetTimestamp();
-        TimeSpan timeBeyondIdleThreshold = TimeSpan.Zero;
-        if (idleDuration is TimeSpan idleFor)
+        DateTimeOffset startedAt = clock.GetUtcNow();
+        var completed = new List<ApplicationSession>();
+
+        foreach (string name in openSessions.Keys.Where(name => !openProcessNames.Contains(name)).ToArray())
         {
-            IsIdle = idleFor >= idleThreshold;
-            if (IsIdle)
+            openSessions.Remove(name, out SessionStart start);
+            completed.Add(CreateSession(name, start, now));
+        }
+
+        foreach (string name in openProcessNames)
+        {
+            if (!openSessions.ContainsKey(name))
             {
-                timeBeyondIdleThreshold = idleFor - idleThreshold;
+                openSessions.Add(name, new(Guid.NewGuid(), startedAt, now));
             }
         }
 
-        string? activeProcessName = IsIdle ? null : foregroundProcessName;
-        if (string.Equals(currentProcessName, activeProcessName, StringComparison.OrdinalIgnoreCase))
-        {
-            CurrentDuration = currentProcessName is null
-                ? TimeSpan.Zero
-                : clock.GetElapsedTime(startedAt, now);
-            return null;
-        }
+        ApplicationSession[] open = openSessions
+            .Select(pair => CreateSession(pair.Key, pair.Value, now))
+            .ToArray();
 
-        CompletedApplicationSession? completedSession = null;
-        if (currentProcessName is not null)
-        {
-            TimeSpan duration = clock.GetElapsedTime(startedAt, now) - timeBeyondIdleThreshold;
-            completedSession = new(currentProcessName, duration < TimeSpan.Zero ? TimeSpan.Zero : duration);
-        }
-
-        currentProcessName = activeProcessName;
-        startedAt = now;
-        CurrentDuration = TimeSpan.Zero;
-        return completedSession;
+        return new(open, completed);
     }
+
+    private ApplicationSession CreateSession(string name, SessionStart start, long now)
+    {
+        return new(start.Id, name, start.StartedAt, clock.GetElapsedTime(start.Timestamp, now));
+    }
+
+    private readonly record struct SessionStart(Guid Id, DateTimeOffset StartedAt, long Timestamp);
 }
 
-internal sealed record CompletedApplicationSession(string ProcessName, TimeSpan Duration);
+internal sealed record ApplicationSession(Guid Id, string ProcessName, DateTimeOffset StartedAt, TimeSpan Duration);
+
+internal sealed record ActivitySnapshot(
+    IReadOnlyList<ApplicationSession> Open,
+    IReadOnlyList<ApplicationSession> Completed);

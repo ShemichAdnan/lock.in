@@ -4,7 +4,9 @@ LOCK.IN is a Windows desktop project for understanding how you spend time in dif
 
 ## Current status
 
-The desktop window shows the foreground process and its current session duration, refreshing about once a second. Switching processes completes one session and starts another. Tracking pauses after 60 seconds without keyboard or mouse input and starts a fresh session when input resumes. Completed sessions are shown for the current run.
+LOCK.IN measures how long each application has a desktop window open. Open windows count in parallel, including minimized and covered windows, and the clock keeps running without keyboard or mouse input. Multiple windows with the same process name share one timer. The foreground label is informational.
+
+The window shows active timers and recent sessions. LOCK.IN saves active and completed sessions to a local SQLite database at approximately five-second intervals and when it closes. After a crash, the last successful save is available when LOCK.IN restarts.
 
 ## Run locally
 
@@ -15,21 +17,20 @@ dotnet build LockIn.sln
 dotnet run --project src/LockIn.Desktop
 ```
 
-To try the live preview, keep LOCK.IN visible next to another window and switch between them. Watch the current session timer and the completed sessions list.
+To try the tracker, open two apps and minimize one. Both timers should keep running. Close a window and restart LOCK.IN to see its saved session in the recent list.
 
-To check idle detection, leave the computer untouched for one minute, then move the mouse. The current session display changes from paused to a new timer.
+The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windows about once a second while it is running, so very brief openings can fall between samples. The list is based on desktop windows, so a background service or a tray-only app without an open window is outside its scope.
 
 ## First milestones
 
-1. Measure time in the foreground application and account for idle time, screen lock, and sleep.
-2. Store usage sessions in a local SQLite database and keep tracking when the dashboard is closed.
+1. Measure each open application's elapsed time and store its sessions in local SQLite.
+2. Handle lock and sleep transitions and keep tracking when the dashboard is closed.
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
 
 ## Open apps and side-by-side windows
 
-- Show open applications with user-facing windows, including apps in the background or minimized. Indicate which app currently has focus.
-- Treat open state and measured time as separate information. If Visual Studio has focus while Chrome is visible beside it, the current tracker credits Visual Studio. Windows focus alone cannot tell which screen area someone is reading.
-- Consider a manual activity choice for reading or watching an app without moving focus. Define how it should interact with idle detection and keep totals from counting the same seconds twice.
+- If Visual Studio and Chrome are open side by side for one minute, each app records one minute. Report any future whole-computer total separately, because the same clock minute can belong to multiple apps.
+- A video can play or a document can stay open while there is no input. Both count as open time.
 
 ## Design goals
 
