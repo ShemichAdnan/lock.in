@@ -4,7 +4,7 @@ LOCK.IN is a Windows desktop project for understanding how you spend time in dif
 
 ## Current status
 
-The initial version opens a desktop window. Activity tracking and storage are planned for the next milestones.
+The desktop window shows the Windows process name for the foreground application and refreshes about once a second. Usage duration and storage are planned for later milestones.
 
 ## Run locally
 
@@ -14,6 +14,8 @@ On Windows with the .NET 10 SDK installed, run these commands from the repositor
 dotnet build LockIn.sln
 dotnet run --project src/LockIn.Desktop
 ```
+
+To try the live preview, keep LOCK.IN visible next to another window and click the other window. LOCK.IN updates to show the process that owns it.
 
 ## First milestones
 

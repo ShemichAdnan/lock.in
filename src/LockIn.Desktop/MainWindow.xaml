@@ -4,4 +4,12 @@
         Title="LOCK.IN"
         Height="450"
         Width="800"
-        WindowStartupLocation="CenterScreen" />
+        WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="24" VerticalAlignment="Center">
+        <TextBlock Text="Foreground application" FontSize="16" />
+        <TextBlock x:Name="ForegroundProcessName"
+                   Margin="0,4,0,0"
+                   FontSize="24"
+                   TextWrapping="Wrap" />
+    </StackPanel>
+</Window>
