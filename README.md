@@ -21,6 +21,8 @@ Closing the dashboard with **X** hides it in the Windows notification area while
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
+Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.
+
 LOCK.IN also saves and ends the current sessions when Windows locks or prepares to sleep. All counters pause until Windows is awake and unlocked. The next observation begins new sessions, so the locked or sleeping interval does not get added to the totals.
 
 ## Run locally
@@ -43,6 +45,10 @@ The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windo
 1. Track focus, open time, and playback, and store estimated use in local SQLite.
 2. Handle lock and sleep transitions and keep tracking from the Windows notification area when the dashboard is closed.
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
+
+## Future ideas
+
+- Consider an optional PIN for pausing or exiting on a shared computer. Review how to explain tracking to everyone who uses the device and what the Windows account permissions can enforce before designing the feature.
 
 ## Estimating use
 

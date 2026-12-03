@@ -1,4 +1,6 @@
 using System.Drawing;
+using System.IO;
+using System.Security;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 
@@ -9,14 +11,43 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon icon;
     private readonly ContextMenuStrip menu;
 
-    public TrayIcon(Action openDashboard, Func<bool> toggleManualPause, Action exit)
+    public TrayIcon(Action openDashboard, Func<bool> toggleManualPause, WindowsStartup startup, Action exit)
     {
         WindowsFormsHost.EnableWindowsFormsInterop();
         menu = new ContextMenuStrip();
         menu.Items.Add("Open LOCK.IN", null, (_, _) => openDashboard());
         var trackingItem = new ToolStripMenuItem("Pause tracking");
         menu.Items.Add(trackingItem);
+        var startupItem = new ToolStripMenuItem("Start with Windows");
+        menu.Items.Add(startupItem);
         menu.Items.Add("Exit", null, (_, _) => exit());
+
+        menu.Opening += (_, _) =>
+        {
+            try
+            {
+                startupItem.Checked = startup.IsEnabled();
+                startupItem.Enabled = true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                startupItem.Enabled = false;
+            }
+        };
+        startupItem.Click += (_, _) =>
+        {
+            try
+            {
+                bool enabled = !startup.IsEnabled();
+                startup.SetEnabled(enabled);
+                startupItem.Checked = enabled;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException)
+            {
+                MessageBox.Show($"Could not change Windows startup.\n\n{error.Message}",
+                    "LOCK.IN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        };
 
         icon = new NotifyIcon
         {

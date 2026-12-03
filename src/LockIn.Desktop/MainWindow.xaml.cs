@@ -39,7 +39,6 @@ public partial class MainWindow : Window
             RecentSessions.Items.Add(FormatHistory(session));
         }
 
-        Loaded += ConnectMedia;
         activityTimer.Tick += RefreshApplications;
     }
 
@@ -53,7 +52,8 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        if (PresentationSource.FromVisual(this) is HwndSource source)
+        nint handle = new WindowInteropHelper(this).Handle;
+        if (HwndSource.FromHwnd(handle) is HwndSource source)
         {
             windowsMonitor = new(source);
             windowsMonitor.PauseChanged += UpdateTrackingState;
@@ -61,6 +61,7 @@ public partial class MainWindow : Window
 
         UpdateTrackingState(this, EventArgs.Empty);
         activityTimer.Start();
+        _ = mediaReader.ConnectAsync();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -80,12 +81,6 @@ public partial class MainWindow : Window
                 "LOCK.IN", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         base.OnClosed(e);
-    }
-
-    private async void ConnectMedia(object sender, RoutedEventArgs e)
-    {
-        Loaded -= ConnectMedia;
-        await mediaReader.ConnectAsync();
     }
 
     private void RefreshApplications(object? sender, EventArgs e)

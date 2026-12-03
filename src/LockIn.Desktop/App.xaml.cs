@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using LockIn.Desktop.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -21,7 +22,8 @@ public partial class App : Application
             "LockIn", "activity.db");
         try
         {
-            StartDashboard(databasePath);
+            bool startInTray = e.Args.Contains(WindowsStartup.StartInTrayArgument, StringComparer.OrdinalIgnoreCase);
+            StartDashboard(databasePath, startInTray);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
         {
@@ -31,15 +33,22 @@ public partial class App : Application
         }
     }
 
-    private void StartDashboard(string databasePath)
+    private void StartDashboard(string databasePath, bool startInTray)
     {
         sessionStore = new(databasePath);
         var dashboard = new MainWindow(sessionStore);
         MainWindow = dashboard;
 
-        trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, ExitFromTray);
+        trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, WindowsStartup.ForCurrentUser(), ExitFromTray);
         dashboard.Closing += HideDashboardOnClose;
-        dashboard.Show();
+        if (startInTray)
+        {
+            new WindowInteropHelper(dashboard).EnsureHandle();
+        }
+        else
+        {
+            dashboard.Show();
+        }
     }
 
     private void HideDashboardOnClose(object? sender, CancelEventArgs e)
