@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace LockIn.Desktop;
@@ -40,13 +41,16 @@ internal sealed class WindowsStartup(string registryPath, Func<string> startupCo
 
     private static string CreateStartupCommand()
     {
-        string executable = Environment.ProcessPath
-            ?? throw new InvalidOperationException("The path to the current executable is unavailable.");
-        if (string.Equals(Path.GetFileName(executable), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        string assembly = typeof(App).Assembly.Location;
+        string runtimeHost = Path.GetFullPath(Path.Combine(
+            RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet.exe"));
+        if (assembly.Length > 0 && File.Exists(runtimeHost))
         {
-            return $"\"{executable}\" \"{typeof(App).Assembly.Location}\" {StartInTrayArgument}";
+            return $"\"{runtimeHost}\" \"{assembly}\" {StartInTrayArgument}";
         }
 
+        string executable = Environment.ProcessPath
+            ?? throw new InvalidOperationException("The path to the current executable is unavailable.");
         return $"\"{executable}\" {StartInTrayArgument}";
     }
 }
