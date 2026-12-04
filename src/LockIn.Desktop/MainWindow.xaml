@@ -80,6 +80,7 @@
             </TabItem>
             <TabItem x:Name="TodayTab" Header="Today" ContentTemplate="{StaticResource UsageSummary}" />
             <TabItem x:Name="WeekTab" Header="This Week" ContentTemplate="{StaticResource UsageSummary}" />
+            <TabItem x:Name="MonthTab" Header="This Month" ContentTemplate="{StaticResource UsageSummary}" />
         </TabControl>
         <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />
     </Grid>

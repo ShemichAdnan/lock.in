@@ -11,6 +11,8 @@ internal static class LocalDay
         return date.AddDays(-daysSinceMonday);
     }
 
+    public static DateOnly StartOfMonth(DateOnly date) => new(date.Year, date.Month, 1);
+
     public static DateTimeOffset StartUtc(DateOnly date, TimeZoneInfo zone)
     {
         DateTime midnight = date.ToDateTime(TimeOnly.MinValue);

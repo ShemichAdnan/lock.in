@@ -35,7 +35,7 @@ public partial class MainWindow : Window
 
     private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
     private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
-    private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected);
+    private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected || MonthTab.IsSelected);
 
     internal MainWindow(SessionStore sessionStore)
     {
@@ -247,15 +247,36 @@ public partial class MainWindow : Window
     {
         DateOnly date = DateOnly.FromDateTime(DateTime.Today);
         displayedUsageDate = date;
-        bool showWeek = WeekTab.IsSelected;
-        TabItem tab = showWeek ? WeekTab : TodayTab;
-        DateOnly firstDay = showWeek ? LocalDay.StartOfWeek(date) : date;
-        DateOnly endExclusive = firstDay.AddDays(showWeek ? 7 : 1);
-        string dateLabel = showWeek ? $"{firstDay:d} – {endExclusive.AddDays(-1):d}" : date.ToString("D");
+        var tab = (TabItem)DashboardTabs.SelectedItem;
+        DateOnly firstDay;
+        DateOnly endExclusive;
+        string dateLabel;
+        string period;
+        if (tab == MonthTab)
+        {
+            firstDay = LocalDay.StartOfMonth(date);
+            endExclusive = firstDay.AddMonths(1);
+            dateLabel = firstDay.ToString("Y");
+            period = "this month";
+        }
+        else if (tab == WeekTab)
+        {
+            firstDay = LocalDay.StartOfWeek(date);
+            endExclusive = firstDay.AddDays(7);
+            dateLabel = $"{firstDay:d} – {endExclusive.AddDays(-1):d}";
+            period = "this week";
+        }
+        else
+        {
+            firstDay = date;
+            endExclusive = date.AddDays(1);
+            dateLabel = date.ToString("D");
+            period = "today";
+        }
+
         try
         {
             PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
-            string period = showWeek ? "this week" : "today";
             string total = $"Estimated use {period}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
                 .Select(app => new UsageRow(app.Name, FormatDuration(app.Open),
