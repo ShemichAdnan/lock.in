@@ -30,8 +30,11 @@ public partial class MainWindow : Window
     private IReadOnlyList<ApplicationSession> openSessions = [];
     private string? foregroundProcessName;
     private bool? mediaAvailable;
+    private DateOnly? displayedToday;
 
     private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
+    private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
+    private bool CanRefreshToday => CanRefreshDashboard && TodayTab.IsSelected;
 
     internal MainWindow(SessionStore sessionStore)
     {
@@ -46,6 +49,13 @@ public partial class MainWindow : Window
 
         IsVisibleChanged += (_, _) => RefreshDashboard();
         StateChanged += (_, _) => RefreshDashboard();
+        DashboardTabs.SelectionChanged += (_, e) =>
+        {
+            if (e.Source == DashboardTabs)
+            {
+                RefreshDashboard();
+            }
+        };
         activityTimer.Tick += RefreshApplications;
     }
 
@@ -92,6 +102,11 @@ public partial class MainWindow : Window
 
     private void RefreshApplications(object? sender, EventArgs e)
     {
+        if (CanRefreshToday && displayedToday != DateOnly.FromDateTime(DateTime.Today))
+        {
+            RenderToday();
+        }
+
         if (windowsMonitor?.HasSessionNotifications != true)
         {
             windowsMonitor?.RetrySessionRegistration();
@@ -120,7 +135,7 @@ public partial class MainWindow : Window
         mediaAvailable = media.IsAvailable;
         AddToHistory(snapshot.Completed);
 
-        if (CanRefreshDashboard)
+        if (CanRefreshLive)
         {
             RenderLiveActivity();
         }
@@ -145,13 +160,13 @@ public partial class MainWindow : Window
             AddToHistory(sessionTracker.Finish());
             SaveCheckpoint([]);
 
-            if (CanRefreshDashboard)
+            if (CanRefreshLive)
             {
                 RenderLiveActivity();
             }
         }
 
-        if (CanRefreshDashboard)
+        if (CanRefreshLive)
         {
             RenderTrackingStatus();
         }
@@ -169,7 +184,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if (completed.Count > 0 && CanRefreshDashboard)
+        if (completed.Count > 0 && CanRefreshLive)
         {
             RenderRecentSessions();
         }
@@ -185,6 +200,10 @@ public partial class MainWindow : Window
             sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration);
             pendingSessions.Clear();
             SetCheckpointStatus(needsRetry: false);
+            if (CanRefreshToday)
+            {
+                RenderToday();
+            }
             return true;
         }
         catch (SqliteException)
@@ -210,10 +229,44 @@ public partial class MainWindow : Window
             return;
         }
 
-        RenderLiveActivity();
-        RenderRecentSessions();
-        RenderTrackingStatus();
+        if (TodayTab.IsSelected)
+        {
+            RenderToday();
+        }
+        else
+        {
+            RenderLiveActivity();
+            RenderRecentSessions();
+            RenderTrackingStatus();
+        }
         RenderSavingStatus();
+    }
+
+    private void RenderToday()
+    {
+        DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+        displayedToday = date;
+        TodayDate.Text = date.ToString("D");
+        try
+        {
+            DailyUsage usage = sessionStore.ReadDailyUsage(date, TimeZoneInfo.Local);
+            TodayTotal.Text = $"Estimated use today   {FormatDuration(usage.Estimated)}";
+            TodayApplications.ItemsSource = usage.Applications
+                .Select(app => new DailyRow(app.Name, FormatDuration(app.Open),
+                    app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
+                .ToArray();
+            TodayStatus.Text = usage.Applications.Count == 0
+                ? "No activity saved for today yet."
+                : usage.HasIncompleteEstimates
+                    ? "Some saved sessions have no daily estimate and are excluded from the estimated total."
+                    : "";
+        }
+        catch (SqliteException)
+        {
+            TodayTotal.Text = "";
+            TodayApplications.ItemsSource = null;
+            TodayStatus.Text = "Could not load today's activity.";
+        }
     }
 
     private void RenderLiveActivity()
@@ -280,4 +333,5 @@ public partial class MainWindow : Window
     }
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
+    private sealed record DailyRow(string Application, string Open, string Estimated);
 }

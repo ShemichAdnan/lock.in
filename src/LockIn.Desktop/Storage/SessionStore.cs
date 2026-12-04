@@ -42,13 +42,21 @@ internal sealed class SessionStore : IDisposable
                 """;
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version;";
-            if (Convert.ToInt64(command.ExecuteScalar()) == 0)
+            long version = Convert.ToInt64(command.ExecuteScalar());
+            if (version == 0)
             {
                 command.CommandText = """
                     ALTER TABLE ApplicationSessions ADD COLUMN ForegroundTicks INTEGER;
                     ALTER TABLE ApplicationSessions ADD COLUMN MediaTicks INTEGER;
                     ALTER TABLE ApplicationSessions ADD COLUMN EstimatedTicks INTEGER;
-                    PRAGMA user_version = 1;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 2)
+            {
+                command.CommandText = """
+                    ALTER TABLE ApplicationSessions ADD COLUMN EndedAtUtcTicks INTEGER;
+                    PRAGMA user_version = 2;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -66,7 +74,7 @@ internal sealed class SessionStore : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Id, ProcessName, StartedAtUtcTicks, DurationTicks,
-                ForegroundTicks, MediaTicks, EstimatedTicks
+                ForegroundTicks, MediaTicks, EstimatedTicks, EndedAtUtcTicks
             FROM ApplicationSessions
             ORDER BY StartedAtUtcTicks DESC, Id
             LIMIT $limit;
@@ -85,7 +93,8 @@ internal sealed class SessionStore : IDisposable
                 reader.IsDBNull(4) ? null : new SessionMetrics(
                     TimeSpan.FromTicks(reader.GetInt64(4)),
                     TimeSpan.FromTicks(reader.GetInt64(5)),
-                    TimeSpan.FromTicks(reader.GetInt64(6)))));
+                    TimeSpan.FromTicks(reader.GetInt64(6))),
+                reader.IsDBNull(7) ? null : new DateTimeOffset(reader.GetInt64(7), TimeSpan.Zero)));
         }
 
         return sessions;
@@ -103,6 +112,51 @@ internal sealed class SessionStore : IDisposable
         return (TimeSpan.FromTicks(reader.GetInt64(0)), TimeSpan.FromTicks(reader.GetInt64(1)));
     }
 
+    public DailyUsage ReadDailyUsage(DateOnly date, TimeZoneInfo zone)
+    {
+        long start = LocalDay.StartUtc(date, zone).UtcTicks;
+        long end = LocalDay.StartUtc(date.AddDays(1), zone).UtcTicks;
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT ProcessName, StartedAtUtcTicks, DurationTicks, EstimatedTicks,
+                   COALESCE(EndedAtUtcTicks, StartedAtUtcTicks + DurationTicks)
+            FROM ApplicationSessions
+            WHERE StartedAtUtcTicks < $end AND DurationTicks > 0
+              AND COALESCE(EndedAtUtcTicks, StartedAtUtcTicks + DurationTicks) > $start;
+            """;
+        command.Parameters.AddWithValue("$start", start);
+        command.Parameters.AddWithValue("$end", end);
+
+        var byApp = new Dictionary<string, (long Open, long Estimated, bool HasEstimate)>(StringComparer.OrdinalIgnoreCase);
+        bool hasIncompleteEstimates = false;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            string name = reader.GetString(0);
+            long startedAt = reader.GetInt64(1);
+            long duration = reader.GetInt64(2);
+            long endedAt = reader.GetInt64(4);
+            bool withinDay = startedAt >= start && endedAt <= end;
+            long open = withinDay
+                ? duration
+                : (long)((decimal)duration * (Math.Min(endedAt, end) - Math.Max(startedAt, start)) / (endedAt - startedAt));
+            bool hasEstimate = withinDay && !reader.IsDBNull(3);
+            long estimated = hasEstimate ? reader.GetInt64(3) : 0;
+            hasIncompleteEstimates |= !hasEstimate;
+            var existing = byApp.GetValueOrDefault(name);
+            byApp[name] = (existing.Open + open, existing.Estimated + estimated, existing.HasEstimate || hasEstimate);
+        }
+
+        var apps = byApp
+            .OrderByDescending(entry => entry.Value.Estimated)
+            .ThenByDescending(entry => entry.Value.Open)
+            .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(entry => new DailyApplicationUsage(entry.Key, TimeSpan.FromTicks(entry.Value.Open),
+                entry.Value.HasEstimate ? TimeSpan.FromTicks(entry.Value.Estimated) : null))
+            .ToArray();
+        return new DailyUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates);
+    }
+
     public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration)
     {
         using var transaction = connection.BeginTransaction();
@@ -110,11 +164,11 @@ internal sealed class SessionStore : IDisposable
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO ApplicationSessions
-                (Id, ProcessName, StartedAtUtcTicks, DurationTicks, ForegroundTicks, MediaTicks, EstimatedTicks)
-            VALUES ($id, $name, $startedAt, $duration, $foreground, $media, $estimated)
+                (Id, ProcessName, StartedAtUtcTicks, DurationTicks, ForegroundTicks, MediaTicks, EstimatedTicks, EndedAtUtcTicks)
+            VALUES ($id, $name, $startedAt, $duration, $foreground, $media, $estimated, $endedAt)
             ON CONFLICT (Id) DO UPDATE SET DurationTicks = excluded.DurationTicks,
                 ForegroundTicks = excluded.ForegroundTicks, MediaTicks = excluded.MediaTicks,
-                EstimatedTicks = excluded.EstimatedTicks;
+                EstimatedTicks = excluded.EstimatedTicks, EndedAtUtcTicks = excluded.EndedAtUtcTicks;
             """;
         var id = command.Parameters.Add("$id", SqliteType.Text);
         var name = command.Parameters.Add("$name", SqliteType.Text);
@@ -123,6 +177,7 @@ internal sealed class SessionStore : IDisposable
         var foreground = command.Parameters.Add("$foreground", SqliteType.Integer);
         var media = command.Parameters.Add("$media", SqliteType.Integer);
         var estimated = command.Parameters.Add("$estimated", SqliteType.Integer);
+        var endedAt = command.Parameters.Add("$endedAt", SqliteType.Integer);
 
         foreach (ApplicationSession session in sessions)
         {
@@ -133,6 +188,7 @@ internal sealed class SessionStore : IDisposable
             foreground.Value = (object?)session.Metrics?.Foreground.Ticks ?? DBNull.Value;
             media.Value = (object?)session.Metrics?.Media.Ticks ?? DBNull.Value;
             estimated.Value = (object?)session.Metrics?.Estimated.Ticks ?? DBNull.Value;
+            endedAt.Value = (object?)session.EndedAtUtc?.UtcTicks ?? DBNull.Value;
             command.ExecuteNonQuery();
         }
 
@@ -153,3 +209,6 @@ internal sealed class SessionStore : IDisposable
         writerLock.Dispose();
     }
 }
+
+internal sealed record DailyUsage(IReadOnlyList<DailyApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
+internal sealed record DailyApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);

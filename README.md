@@ -21,6 +21,8 @@ Closing the dashboard with **X** hides it in the Windows notification area while
 
 The dashboard refreshes its tables only while visible and not minimized. Sampling and SQLite checkpoints continue in the background, and reopening the dashboard shows the latest activity.
 
+The **Today** tab groups saved open and estimated time by application for the current local calendar day. It refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross midnight contribute their overlapping open time, and their estimated time is excluded when it cannot be assigned to the day.
+
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
 Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.

@@ -5,6 +5,8 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
     private readonly Dictionary<string, ApplicationSession> openSessions = new(StringComparer.OrdinalIgnoreCase);
     private ActivitySignals? previous;
     private long previousTimestamp;
+    private DateTimeOffset previousUtc;
+    private DateTimeOffset nextMidnight;
 
     public Guid RunId { get; } = Guid.NewGuid();
     public TimeSpan IdleDuration { get; private set; }
@@ -13,48 +15,82 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
     public ActivitySnapshot Observe(ActivitySignals signals)
     {
         long now = clock.GetTimestamp();
-        DateTimeOffset startedAt = clock.GetUtcNow();
-        if (previous is not null)
-        {
-            TrackInterval(previous, clock.GetElapsedTime(previousTimestamp, now));
-        }
+        DateTimeOffset utcNow = clock.GetUtcNow();
+        var completed = new List<ApplicationSession>();
+        TrackUntil(now, utcNow, completed);
 
         IReadOnlySet<string> openProcessNames = signals.Applications.ProcessNames;
-        var completed = new List<ApplicationSession>();
-
         foreach (string name in openSessions.Keys.Where(name => !openProcessNames.Contains(name)).ToArray())
         {
             completed.Add(openSessions[name]);
             openSessions.Remove(name);
         }
 
-        foreach (string name in openProcessNames)
-        {
-            if (!openSessions.ContainsKey(name))
-            {
-                openSessions.Add(name, new(Guid.NewGuid(), name, startedAt, TimeSpan.Zero, new SessionMetrics()));
-            }
-        }
+        StartSessions(openProcessNames, utcNow);
 
+        if (previous is null || utcNow < previousUtc || utcNow >= nextMidnight)
+        {
+            nextMidnight = LocalDay.StartUtc(LocalDay.DateAt(utcNow, clock.LocalTimeZone).AddDays(1), clock.LocalTimeZone);
+        }
         previousTimestamp = now;
+        previousUtc = utcNow;
         previous = signals;
         return new(openSessions.Values.ToArray(), completed);
     }
 
     public IReadOnlyList<ApplicationSession> Finish()
     {
-        if (previous is not null)
-        {
-            TrackInterval(previous, clock.GetElapsedTime(previousTimestamp));
-            previous = null;
-        }
-
-        ApplicationSession[] completed = openSessions.Values.ToArray();
+        var completed = new List<ApplicationSession>();
+        TrackUntil(clock.GetTimestamp(), clock.GetUtcNow(), completed);
+        previous = null;
+        completed.AddRange(openSessions.Values);
         openSessions.Clear();
         return completed;
     }
 
-    private void TrackInterval(ActivitySignals signals, TimeSpan duration)
+    private void TrackUntil(long now, DateTimeOffset utcNow, List<ApplicationSession> completed)
+    {
+        if (previous is not ActivitySignals signals)
+        {
+            return;
+        }
+
+        TimeSpan remaining = clock.GetElapsedTime(previousTimestamp, now);
+        DateTimeOffset cursor = previousUtc;
+        while (nextMidnight <= utcNow && remaining > TimeSpan.Zero)
+        {
+            DateTimeOffset boundary = nextMidnight;
+            TimeSpan beforeMidnight = TimeSpan.FromTicks(Math.Clamp((boundary - cursor).Ticks, 0, remaining.Ticks));
+            TrackInterval(signals, beforeMidnight, boundary);
+            completed.AddRange(openSessions.Values);
+            openSessions.Clear();
+
+            remaining -= beforeMidnight;
+            if (remaining > TimeSpan.Zero)
+            {
+                StartSessions(signals.Applications.ProcessNames, boundary);
+                signals = signals with { TimeSinceInput = signals.TimeSinceInput + beforeMidnight };
+            }
+
+            cursor = boundary;
+            nextMidnight = LocalDay.StartUtc(LocalDay.DateAt(boundary, clock.LocalTimeZone).AddDays(1), clock.LocalTimeZone);
+        }
+
+        TrackInterval(signals, remaining, utcNow);
+    }
+
+    private void StartSessions(IEnumerable<string> processNames, DateTimeOffset startedAt)
+    {
+        foreach (string name in processNames)
+        {
+            if (!openSessions.ContainsKey(name))
+            {
+                openSessions.Add(name, new(Guid.NewGuid(), name, startedAt, TimeSpan.Zero, new SessionMetrics()));
+            }
+        }
+    }
+
+    private void TrackInterval(ActivitySignals signals, TimeSpan duration, DateTimeOffset endedAtUtc)
     {
         ActivityEstimate estimate = ActivityEstimator.Estimate(signals, duration);
         IdleDuration += estimate.IdleDuration;
@@ -70,7 +106,10 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
             openSessions[name] = session with
             {
                 Duration = session.Duration + duration,
-                Metrics = new(metrics.Foreground + foreground, metrics.Media + media, metrics.Estimated + estimated)
+                Metrics = new(metrics.Foreground + foreground, metrics.Media + media, metrics.Estimated + estimated),
+                EndedAtUtc = endedAtUtc >= (session.EndedAtUtc ?? session.StartedAt)
+                    ? endedAtUtc
+                    : session.EndedAtUtc
             };
             EstimatedDuration += estimated;
         }
@@ -79,7 +118,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
 
 internal readonly record struct SessionMetrics(TimeSpan Foreground, TimeSpan Media, TimeSpan Estimated);
 internal sealed record ApplicationSession(Guid Id, string ProcessName, DateTimeOffset StartedAt,
-    TimeSpan Duration, SessionMetrics? Metrics);
+    TimeSpan Duration, SessionMetrics? Metrics, DateTimeOffset? EndedAtUtc = null);
 
 internal sealed record ActivitySnapshot(
     IReadOnlyList<ApplicationSession> Open,

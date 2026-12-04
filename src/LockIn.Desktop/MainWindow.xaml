@@ -7,42 +7,75 @@
         WindowStartupLocation="CenterScreen">
     <Grid Margin="24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <TextBlock Text="Foreground application" FontSize="16" />
-            <TextBlock x:Name="ForegroundProcessName"
-                       Margin="0,4,0,0"
-                       FontSize="24"
-                       TextWrapping="Wrap" />
-            <TextBlock x:Name="EstimatedTotal" Margin="0,12,0,0" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock x:Name="IdleTotal" Margin="0,4,0,0" />
-            <TextBlock x:Name="TrackingStatus" TextWrapping="Wrap" />
-            <TextBlock x:Name="MediaStatus" TextWrapping="Wrap" />
-        </StackPanel>
+        <TabControl x:Name="DashboardTabs">
+            <TabItem x:Name="LiveTab" Header="Live">
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="1" Margin="0,20,0,6" Text="Open applications · current session" FontSize="16" />
-        <DataGrid x:Name="OpenSessions" Grid.Row="2"
-                  AutomationProperties.Name="Open applications"
-                  AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
-                <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="95" />
-                <DataGridTextColumn Header="Focus" Binding="{Binding Focus}" Width="95" />
-                <DataGridTextColumn Header="Background" Binding="{Binding Background}" Width="108" />
-                <DataGridTextColumn Header="Media" Binding="{Binding Media}" Width="95" />
-                <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="95" />
-            </DataGrid.Columns>
-        </DataGrid>
-        <TextBlock Grid.Row="3" Margin="0,20,0,6" Text="Recent sessions" FontSize="16" />
-        <ListBox x:Name="RecentSessions" Grid.Row="4" AutomationProperties.Name="Recent sessions" />
-        <TextBlock x:Name="SavingStatus" Grid.Row="5" Foreground="DarkRed" TextWrapping="Wrap" />
+                    <StackPanel>
+                        <TextBlock Text="Foreground application" FontSize="16" />
+                        <TextBlock x:Name="ForegroundProcessName"
+                                   Margin="0,4,0,0"
+                                   FontSize="24"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="EstimatedTotal" Margin="0,12,0,0" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock x:Name="IdleTotal" Margin="0,4,0,0" />
+                        <TextBlock x:Name="TrackingStatus" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MediaStatus" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Margin="0,20,0,6" Text="Open applications · current session" FontSize="16" />
+                    <DataGrid x:Name="OpenSessions" Grid.Row="2"
+                              AutomationProperties.Name="Open applications"
+                              AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="95" />
+                            <DataGridTextColumn Header="Focus" Binding="{Binding Focus}" Width="95" />
+                            <DataGridTextColumn Header="Background" Binding="{Binding Background}" Width="108" />
+                            <DataGridTextColumn Header="Media" Binding="{Binding Media}" Width="95" />
+                            <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="95" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="3" Margin="0,20,0,6" Text="Recent sessions" FontSize="16" />
+                    <ListBox x:Name="RecentSessions" Grid.Row="4" AutomationProperties.Name="Recent sessions" />
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="TodayTab" Header="Today">
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock x:Name="TodayDate" FontSize="14" />
+                        <TextBlock x:Name="TodayTotal" FontSize="22" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <DataGrid x:Name="TodayApplications" Grid.Row="1" AutoGenerateColumns="False"
+                              IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
+                              HeadersVisibility="Column" AutomationProperties.Name="Today's applications">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="115" />
+                            <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="115" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="TodayStatus" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />
     </Grid>
 </Window>
