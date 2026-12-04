@@ -112,10 +112,10 @@ internal sealed class SessionStore : IDisposable
         return (TimeSpan.FromTicks(reader.GetInt64(0)), TimeSpan.FromTicks(reader.GetInt64(1)));
     }
 
-    public DailyUsage ReadDailyUsage(DateOnly date, TimeZoneInfo zone)
+    public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
     {
-        long start = LocalDay.StartUtc(date, zone).UtcTicks;
-        long end = LocalDay.StartUtc(date.AddDays(1), zone).UtcTicks;
+        long start = LocalDay.StartUtc(firstDay, zone).UtcTicks;
+        long end = LocalDay.StartUtc(endExclusive, zone).UtcTicks;
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT ProcessName, StartedAtUtcTicks, DurationTicks, EstimatedTicks,
@@ -136,11 +136,11 @@ internal sealed class SessionStore : IDisposable
             long startedAt = reader.GetInt64(1);
             long duration = reader.GetInt64(2);
             long endedAt = reader.GetInt64(4);
-            bool withinDay = startedAt >= start && endedAt <= end;
-            long open = withinDay
+            bool withinPeriod = startedAt >= start && endedAt <= end;
+            long open = withinPeriod
                 ? duration
                 : (long)((decimal)duration * (Math.Min(endedAt, end) - Math.Max(startedAt, start)) / (endedAt - startedAt));
-            bool hasEstimate = withinDay && !reader.IsDBNull(3);
+            bool hasEstimate = withinPeriod && !reader.IsDBNull(3);
             long estimated = hasEstimate ? reader.GetInt64(3) : 0;
             hasIncompleteEstimates |= !hasEstimate;
             var existing = byApp.GetValueOrDefault(name);
@@ -151,10 +151,10 @@ internal sealed class SessionStore : IDisposable
             .OrderByDescending(entry => entry.Value.Estimated)
             .ThenByDescending(entry => entry.Value.Open)
             .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(entry => new DailyApplicationUsage(entry.Key, TimeSpan.FromTicks(entry.Value.Open),
+            .Select(entry => new ApplicationUsage(entry.Key, TimeSpan.FromTicks(entry.Value.Open),
                 entry.Value.HasEstimate ? TimeSpan.FromTicks(entry.Value.Estimated) : null))
             .ToArray();
-        return new DailyUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates);
+        return new PeriodUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates);
     }
 
     public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration)
@@ -210,5 +210,5 @@ internal sealed class SessionStore : IDisposable
     }
 }
 
-internal sealed record DailyUsage(IReadOnlyList<DailyApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
-internal sealed record DailyApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
+internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
+internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);

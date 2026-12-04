@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using LockIn.Desktop.Storage;
@@ -30,11 +31,11 @@ public partial class MainWindow : Window
     private IReadOnlyList<ApplicationSession> openSessions = [];
     private string? foregroundProcessName;
     private bool? mediaAvailable;
-    private DateOnly? displayedToday;
+    private DateOnly? displayedUsageDate;
 
     private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
     private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
-    private bool CanRefreshToday => CanRefreshDashboard && TodayTab.IsSelected;
+    private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected);
 
     internal MainWindow(SessionStore sessionStore)
     {
@@ -102,9 +103,9 @@ public partial class MainWindow : Window
 
     private void RefreshApplications(object? sender, EventArgs e)
     {
-        if (CanRefreshToday && displayedToday != DateOnly.FromDateTime(DateTime.Today))
+        if (CanRefreshUsage && displayedUsageDate != DateOnly.FromDateTime(DateTime.Today))
         {
-            RenderToday();
+            RenderUsage();
         }
 
         if (windowsMonitor?.HasSessionNotifications != true)
@@ -200,9 +201,9 @@ public partial class MainWindow : Window
             sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration);
             pendingSessions.Clear();
             SetCheckpointStatus(needsRetry: false);
-            if (CanRefreshToday)
+            if (CanRefreshUsage)
             {
-                RenderToday();
+                RenderUsage();
             }
             return true;
         }
@@ -229,9 +230,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (TodayTab.IsSelected)
+        if (CanRefreshUsage)
         {
-            RenderToday();
+            RenderUsage();
         }
         else
         {
@@ -242,30 +243,34 @@ public partial class MainWindow : Window
         RenderSavingStatus();
     }
 
-    private void RenderToday()
+    private void RenderUsage()
     {
         DateOnly date = DateOnly.FromDateTime(DateTime.Today);
-        displayedToday = date;
-        TodayDate.Text = date.ToString("D");
+        displayedUsageDate = date;
+        bool showWeek = WeekTab.IsSelected;
+        TabItem tab = showWeek ? WeekTab : TodayTab;
+        DateOnly firstDay = showWeek ? LocalDay.StartOfWeek(date) : date;
+        DateOnly endExclusive = firstDay.AddDays(showWeek ? 7 : 1);
+        string dateLabel = showWeek ? $"{firstDay:d} – {endExclusive.AddDays(-1):d}" : date.ToString("D");
         try
         {
-            DailyUsage usage = sessionStore.ReadDailyUsage(date, TimeZoneInfo.Local);
-            TodayTotal.Text = $"Estimated use today   {FormatDuration(usage.Estimated)}";
-            TodayApplications.ItemsSource = usage.Applications
-                .Select(app => new DailyRow(app.Name, FormatDuration(app.Open),
+            PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
+            string period = showWeek ? "this week" : "today";
+            string total = $"Estimated use {period}   {FormatDuration(usage.Estimated)}";
+            UsageRow[] rows = usage.Applications
+                .Select(app => new UsageRow(app.Name, FormatDuration(app.Open),
                     app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            TodayStatus.Text = usage.Applications.Count == 0
-                ? "No activity saved for today yet."
+            string status = rows.Length == 0
+                ? $"No activity saved for {period} yet."
                 : usage.HasIncompleteEstimates
-                    ? "Some saved sessions have no daily estimate and are excluded from the estimated total."
+                    ? "Some saved sessions have no estimate for this period and are excluded from the estimated total."
                     : "";
+            tab.Content = new UsageSummary(dateLabel, total, rows, status);
         }
         catch (SqliteException)
         {
-            TodayTotal.Text = "";
-            TodayApplications.ItemsSource = null;
-            TodayStatus.Text = "Could not load today's activity.";
+            tab.Content = new UsageSummary(dateLabel, "", [], "Could not load activity for this period.");
         }
     }
 
@@ -333,5 +338,6 @@ public partial class MainWindow : Window
     }
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
-    private sealed record DailyRow(string Application, string Open, string Estimated);
+    private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications, string Status);
+    private sealed record UsageRow(string Application, string Open, string Estimated);
 }

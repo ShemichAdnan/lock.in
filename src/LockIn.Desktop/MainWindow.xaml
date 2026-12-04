@@ -5,6 +5,32 @@
         Height="560"
         Width="860"
         WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <DataTemplate x:Key="UsageSummary">
+            <Grid Margin="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,14">
+                    <TextBlock Text="{Binding DateLabel}" FontSize="14" />
+                    <TextBlock Text="{Binding TotalLabel}" FontSize="22" FontWeight="SemiBold" />
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding Applications}" Grid.Row="1" AutoGenerateColumns="False"
+                          IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
+                          HeadersVisibility="Column" AutomationProperties.Name="Applications in the selected period">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
+                        <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="115" />
+                        <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="115" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="{Binding Status}" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -52,29 +78,8 @@
                     <ListBox x:Name="RecentSessions" Grid.Row="4" AutomationProperties.Name="Recent sessions" />
                 </Grid>
             </TabItem>
-            <TabItem x:Name="TodayTab" Header="Today">
-                <Grid Margin="16">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Margin="0,0,0,14">
-                        <TextBlock x:Name="TodayDate" FontSize="14" />
-                        <TextBlock x:Name="TodayTotal" FontSize="22" FontWeight="SemiBold" />
-                    </StackPanel>
-                    <DataGrid x:Name="TodayApplications" Grid.Row="1" AutoGenerateColumns="False"
-                              IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
-                              HeadersVisibility="Column" AutomationProperties.Name="Today's applications">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
-                            <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="115" />
-                            <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="115" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                    <TextBlock x:Name="TodayStatus" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap" />
-                </Grid>
-            </TabItem>
+            <TabItem x:Name="TodayTab" Header="Today" ContentTemplate="{StaticResource UsageSummary}" />
+            <TabItem x:Name="WeekTab" Header="This Week" ContentTemplate="{StaticResource UsageSummary}" />
         </TabControl>
         <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />
     </Grid>

@@ -5,6 +5,12 @@ internal static class LocalDay
     public static DateOnly DateAt(DateTimeOffset time, TimeZoneInfo zone) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time, zone).DateTime);
 
+    public static DateOnly StartOfWeek(DateOnly date)
+    {
+        int daysSinceMonday = ((int)date.DayOfWeek + 6) % 7;
+        return date.AddDays(-daysSinceMonday);
+    }
+
     public static DateTimeOffset StartUtc(DateOnly date, TimeZoneInfo zone)
     {
         DateTime midnight = date.ToDateTime(TimeOnly.MinValue);
