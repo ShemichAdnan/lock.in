@@ -39,6 +39,10 @@ internal sealed class SessionStore : IDisposable
                     Id TEXT PRIMARY KEY,
                     IdleTicks INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS ApplicationCategories (
+                    ProcessKey TEXT PRIMARY KEY,
+                    Category TEXT NOT NULL
+                );
                 """;
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version;";
@@ -110,6 +114,55 @@ internal sealed class SessionStore : IDisposable
         using var reader = command.ExecuteReader();
         reader.Read();
         return (TimeSpan.FromTicks(reader.GetInt64(0)), TimeSpan.FromTicks(reader.GetInt64(1)));
+    }
+
+    public IReadOnlyList<string> ReadTrackedApplications()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT ProcessName FROM ApplicationSessions;";
+        using var reader = command.ExecuteReader();
+        var applications = new List<string>();
+        while (reader.Read())
+        {
+            applications.Add(reader.GetString(0));
+        }
+        return applications;
+    }
+
+    public Dictionary<string, string> ReadApplicationCategories()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProcessKey, Category FROM ApplicationCategories;";
+        using var reader = command.ExecuteReader();
+        var categories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            categories.Add(reader.GetString(0), reader.GetString(1));
+        }
+        return categories;
+    }
+
+    public string SetApplicationCategory(string processName, string category)
+    {
+        string trimmed = category.Trim();
+        using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+
+        if (trimmed.Length == 0)
+        {
+            command.CommandText = "DELETE FROM ApplicationCategories WHERE ProcessKey = $process;";
+        }
+        else
+        {
+            command.CommandText = """
+                INSERT INTO ApplicationCategories (ProcessKey, Category) VALUES ($process, $category)
+                ON CONFLICT (ProcessKey) DO UPDATE SET Category = excluded.Category;
+                """;
+            command.Parameters.AddWithValue("$category", trimmed);
+        }
+
+        command.ExecuteNonQuery();
+        return trimmed;
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)

@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly MediaActivityReader mediaReader = new();
     private readonly TimeSpan previousEstimated;
     private readonly TimeSpan previousIdle;
+    private readonly Dictionary<string, string> applicationCategories;
     private readonly List<ApplicationSession> pendingSessions = [];
     private readonly Queue<ApplicationSession> recentSessions = new();
     private readonly DispatcherTimer activityTimer = new()
@@ -36,12 +37,14 @@ public partial class MainWindow : Window
     private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
     private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
     private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected || MonthTab.IsSelected);
+    private bool CanRefreshCategories => CanRefreshDashboard && CategoriesTab.IsSelected;
 
     internal MainWindow(SessionStore sessionStore)
     {
         InitializeComponent();
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
+        applicationCategories = sessionStore.ReadApplicationCategories();
 
         foreach (ApplicationSession session in sessionStore.ReadRecent(VisibleHistoryLimit).Reverse())
         {
@@ -205,6 +208,10 @@ public partial class MainWindow : Window
             {
                 RenderUsage();
             }
+            else if (CanRefreshCategories)
+            {
+                RefreshCategories();
+            }
             return true;
         }
         catch (SqliteException)
@@ -234,7 +241,11 @@ public partial class MainWindow : Window
         {
             RenderUsage();
         }
-        else
+        else if (CanRefreshCategories)
+        {
+            RefreshCategories();
+        }
+        else if (CanRefreshLive)
         {
             RenderLiveActivity();
             RenderRecentSessions();
@@ -279,7 +290,8 @@ public partial class MainWindow : Window
             PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
             string total = $"Estimated use {period}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
-                .Select(app => new UsageRow(app.Name, FormatDuration(app.Open),
+                .Select(app => new UsageRow(app.Name, applicationCategories.GetValueOrDefault(app.Name) ?? "Uncategorized",
+                    FormatDuration(app.Open),
                     app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
             string status = rows.Length == 0
@@ -292,6 +304,78 @@ public partial class MainWindow : Window
         catch (SqliteException)
         {
             tab.Content = new UsageSummary(dateLabel, "", [], "Could not load activity for this period.");
+        }
+    }
+
+    private void RefreshCategories()
+    {
+        try
+        {
+            string[] applications = sessionStore.ReadTrackedApplications()
+                .Concat(openSessions.Select(session => session.ProcessName))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            if (CategoryApplication.ItemsSource is IEnumerable<string> current &&
+                current.SequenceEqual(applications, StringComparer.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string? selection = CategoryApplication.SelectedItem as string;
+            string? selectedApp = applications.FirstOrDefault(name => StringComparer.OrdinalIgnoreCase.Equals(name, selection));
+            string draft = CategoryName.Text;
+            CategoryApplication.ItemsSource = applications;
+            CategoryApplication.SelectedItem = selectedApp ?? applications.FirstOrDefault();
+            if (selectedApp is not null)
+            {
+                CategoryName.Text = draft;
+            }
+            else if (applications.Length == 0)
+            {
+                CategoryStatus.Text = "No tracked applications yet.";
+            }
+        }
+        catch (SqliteException)
+        {
+            CategoryStatus.Text = "Could not load tracked applications.";
+        }
+    }
+
+    private void CategoryApplicationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        string? processName = CategoryApplication.SelectedItem as string;
+        CategoryName.IsEnabled = processName is not null;
+        SaveCategoryButton.IsEnabled = processName is not null;
+        CategoryName.Text = processName is null ? "" : applicationCategories.GetValueOrDefault(processName) ?? "";
+        CategoryStatus.Text = "";
+    }
+
+    private void SaveCategory(object sender, RoutedEventArgs e)
+    {
+        if (CategoryApplication.SelectedItem is not string processName)
+        {
+            return;
+        }
+
+        try
+        {
+            string category = sessionStore.SetApplicationCategory(processName, CategoryName.Text);
+            if (category.Length == 0)
+            {
+                applicationCategories.Remove(processName);
+            }
+            else
+            {
+                applicationCategories[processName] = category;
+            }
+
+            CategoryName.Text = category;
+            CategoryStatus.Text = category.Length == 0 ? "Category cleared." : "Category saved.";
+        }
+        catch (SqliteException)
+        {
+            CategoryStatus.Text = "Could not save the category.";
         }
     }
 
@@ -360,5 +444,5 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications, string Status);
-    private sealed record UsageRow(string Application, string Open, string Estimated);
+    private sealed record UsageRow(string Application, string Category, string Open, string Estimated);
 }

@@ -23,6 +23,8 @@ The dashboard refreshes its tables only while visible and not minimized. Samplin
 
 The **Today**, **This Week**, and **This Month** tabs group saved open and estimated time by application. Reports use the local time zone, with weeks starting on Monday and months starting on the first calendar day. The selected report refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross a report boundary contribute their overlapping open time. Their estimated time is excluded when it cannot be assigned to the selected period.
 
+In **Categories**, select a tracked application, enter a category such as `Study` or `Games`, and select **Save category**. Reports display the current category alongside past and present usage for that application. Saving an empty category clears the assignment.
+
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
 Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.
