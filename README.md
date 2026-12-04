@@ -19,6 +19,8 @@ Total estimated use credits at most one app per second. Open and media time can 
 
 Closing the dashboard with **X** hides it in the Windows notification area while tracking continues. Double-click the **LOCK.IN** tray icon or right-click it and select **Open LOCK.IN** to reopen the dashboard. Select **Exit** in the tray menu to save the remaining activity and quit. Windows may put the icon in the hidden icons menu next to the clock.
 
+The dashboard refreshes its tables only while visible and not minimized. Sampling and SQLite checkpoints continue in the background, and reopening the dashboard shows the latest activity.
+
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
 Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.

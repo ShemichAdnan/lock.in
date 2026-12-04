@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly TimeSpan previousEstimated;
     private readonly TimeSpan previousIdle;
     private readonly List<ApplicationSession> pendingSessions = [];
+    private readonly Queue<ApplicationSession> recentSessions = new();
     private readonly DispatcherTimer activityTimer = new()
     {
         Interval = TimeSpan.FromSeconds(1)
@@ -26,19 +27,25 @@ public partial class MainWindow : Window
     private bool manuallyPaused;
     private bool trackingPaused;
     private bool checkpointNeedsRetry;
+    private IReadOnlyList<ApplicationSession> openSessions = [];
+    private string? foregroundProcessName;
+    private bool? mediaAvailable;
+
+    private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
 
     internal MainWindow(SessionStore sessionStore)
     {
         InitializeComponent();
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
-        UpdateTotals();
 
-        foreach (ApplicationSession session in sessionStore.ReadRecent(VisibleHistoryLimit))
+        foreach (ApplicationSession session in sessionStore.ReadRecent(VisibleHistoryLimit).Reverse())
         {
-            RecentSessions.Items.Add(FormatHistory(session));
+            recentSessions.Enqueue(session);
         }
 
+        IsVisibleChanged += (_, _) => RefreshDashboard();
+        StateChanged += (_, _) => RefreshDashboard();
         activityTimer.Tick += RefreshApplications;
     }
 
@@ -108,16 +115,16 @@ public partial class MainWindow : Window
 
         MediaActivity media = mediaReader.Read(applications.ProcessNames);
         ActivitySnapshot snapshot = sessionTracker.Observe(new(applications, media, InputIdleReader.ReadIdleDuration()));
-        ForegroundProcessName.Text = applications.ForegroundProcessName ?? "No foreground application detected";
-        MediaStatus.Text = media.IsAvailable ? "" : "Windows media session information is unavailable.";
-        UpdateTotals();
-
-        OpenSessions.ItemsSource = snapshot.Open
-            .OrderBy(session => session.ProcessName, StringComparer.OrdinalIgnoreCase)
-            .Select(ToRow)
-            .ToArray();
-
+        openSessions = snapshot.Open;
+        foregroundProcessName = applications.ForegroundProcessName;
+        mediaAvailable = media.IsAvailable;
         AddToHistory(snapshot.Completed);
+
+        if (CanRefreshDashboard)
+        {
+            RenderLiveActivity();
+        }
+
         if (CheckpointIsDue())
         {
             SaveCheckpoint(snapshot.Open);
@@ -129,36 +136,42 @@ public partial class MainWindow : Window
         WindowsPauseReason reasons = windowsMonitor?.PauseReasons ?? WindowsPauseReason.None;
         bool wasPaused = trackingPaused;
         trackingPaused = manuallyPaused || reasons != WindowsPauseReason.None;
-        TrackingStatus.Text = reasons switch
-        {
-            _ when (reasons & WindowsPauseReason.Suspended) != 0 => "Tracking paused while Windows is asleep.",
-            _ when (reasons & WindowsPauseReason.Locked) != 0 => "Tracking paused while Windows is locked.",
-            _ when manuallyPaused => "Tracking paused. Resume it from the LOCK.IN tray menu.",
-            _ when windowsMonitor?.HasSessionNotifications != true => "Windows lock notifications are unavailable.",
-            _ => ""
-        };
 
         if (trackingPaused && !wasPaused)
         {
+            openSessions = [];
+            foregroundProcessName = null;
+            mediaAvailable = null;
             AddToHistory(sessionTracker.Finish());
-            OpenSessions.ItemsSource = null;
-            ForegroundProcessName.Text = "—";
-            MediaStatus.Text = "";
-            UpdateTotals();
             SaveCheckpoint([]);
+
+            if (CanRefreshDashboard)
+            {
+                RenderLiveActivity();
+            }
+        }
+
+        if (CanRefreshDashboard)
+        {
+            RenderTrackingStatus();
         }
     }
 
-    private void AddToHistory(IEnumerable<ApplicationSession> completed)
+    private void AddToHistory(IReadOnlyList<ApplicationSession> completed)
     {
         foreach (ApplicationSession session in completed)
         {
             pendingSessions.Add(session);
-            RecentSessions.Items.Insert(0, FormatHistory(session));
-            if (RecentSessions.Items.Count > VisibleHistoryLimit)
+            recentSessions.Enqueue(session);
+            if (recentSessions.Count > VisibleHistoryLimit)
             {
-                RecentSessions.Items.RemoveAt(VisibleHistoryLimit);
+                recentSessions.Dequeue();
             }
+        }
+
+        if (completed.Count > 0 && CanRefreshDashboard)
+        {
+            RenderRecentSessions();
         }
     }
 
@@ -171,22 +184,73 @@ public partial class MainWindow : Window
         {
             sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration);
             pendingSessions.Clear();
-            checkpointNeedsRetry = false;
-            SavingStatus.Text = "";
+            SetCheckpointStatus(needsRetry: false);
             return true;
         }
         catch (SqliteException)
         {
-            checkpointNeedsRetry = true;
-            SavingStatus.Text = "Unable to save activity. LOCK.IN will retry.";
+            SetCheckpointStatus(needsRetry: true);
             return false;
         }
     }
 
-    private void UpdateTotals()
+    private void SetCheckpointStatus(bool needsRetry)
     {
+        checkpointNeedsRetry = needsRetry;
+        if (CanRefreshDashboard)
+        {
+            RenderSavingStatus();
+        }
+    }
+
+    private void RefreshDashboard()
+    {
+        if (!CanRefreshDashboard)
+        {
+            return;
+        }
+
+        RenderLiveActivity();
+        RenderRecentSessions();
+        RenderTrackingStatus();
+        RenderSavingStatus();
+    }
+
+    private void RenderLiveActivity()
+    {
+        ForegroundProcessName.Text = trackingPaused ? "—"
+            : foregroundProcessName ?? "No foreground application detected";
+        MediaStatus.Text = mediaAvailable == false ? "Windows media session information is unavailable." : "";
         EstimatedTotal.Text = $"Total estimated use   {FormatDuration(previousEstimated + sessionTracker.EstimatedDuration)}";
         IdleTotal.Text = $"Idle time (after 2 minutes)   {FormatDuration(previousIdle + sessionTracker.IdleDuration)}";
+
+        OpenSessions.ItemsSource = openSessions
+            .OrderBy(session => session.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(ToRow)
+            .ToArray();
+    }
+
+    private void RenderRecentSessions()
+    {
+        RecentSessions.ItemsSource = recentSessions.Reverse().Select(FormatHistory).ToArray();
+    }
+
+    private void RenderTrackingStatus()
+    {
+        WindowsPauseReason reasons = windowsMonitor?.PauseReasons ?? WindowsPauseReason.None;
+        TrackingStatus.Text = reasons switch
+        {
+            _ when (reasons & WindowsPauseReason.Suspended) != 0 => "Tracking paused while Windows is asleep.",
+            _ when (reasons & WindowsPauseReason.Locked) != 0 => "Tracking paused while Windows is locked.",
+            _ when manuallyPaused => "Tracking paused. Resume it from the LOCK.IN tray menu.",
+            _ when windowsMonitor?.HasSessionNotifications != true => "Windows lock notifications are unavailable.",
+            _ => ""
+        };
+    }
+
+    private void RenderSavingStatus()
+    {
+        SavingStatus.Text = checkpointNeedsRetry ? "Unable to save activity. LOCK.IN will retry." : "";
     }
 
     private static SessionRow ToRow(ApplicationSession session)
