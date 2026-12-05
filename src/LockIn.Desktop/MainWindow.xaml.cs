@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private const int VisibleHistoryLimit = 50;
     private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(5);
+    private static readonly string[] DefaultCategories = ["Development", "Gaming", "Communication", "Browsing", "Other"];
     private readonly SessionStore sessionStore;
     private readonly ActivitySessionTracker sessionTracker = new(new WindowsAwakeClock());
     private readonly MediaActivityReader mediaReader = new();
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
         applicationCategories = sessionStore.ReadApplicationCategories();
         categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
         CategoryApplications.ItemsSource = categoryView;
+        CategoryName.ItemsSource = DefaultCategories;
         RefreshCategoryFilters();
         CategorySearch.TextChanged += (_, _) => RefreshCategoryResults();
 
@@ -348,7 +350,7 @@ public partial class MainWindow : Window
         [
             new("All categories", null),
             new("Without a category", null, OnlyUncategorized: true),
-            .. applicationCategories.Values
+            .. DefaultCategories.Concat(applicationCategories.Values)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .Select(name => new CategoryFilterOption($"Category: {name}", name))

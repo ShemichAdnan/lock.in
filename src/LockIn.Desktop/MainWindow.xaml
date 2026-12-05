@@ -117,7 +117,8 @@
                     <TextBlock x:Name="CategoryResults" Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" />
                     <StackPanel Grid.Row="3" Margin="0,4,0,0" HorizontalAlignment="Left" Width="340">
                         <Label Content="_Category for selected application" Target="{Binding ElementName=CategoryName}" />
-                        <TextBox x:Name="CategoryName" IsEnabled="False" AutomationProperties.Name="Category name" />
+                        <ComboBox x:Name="CategoryName" IsEditable="True" ShouldPreserveUserEnteredPrefix="True"
+                                  IsEnabled="False" AutomationProperties.Name="Category name" />
                         <TextBlock Margin="0,5,0,10" Text="Leave the category blank to clear it." />
                         <Button x:Name="SaveCategoryButton" Content="_Save category" Click="SaveCategory"
                                 HorizontalAlignment="Left" Padding="12,4" IsEnabled="False" />

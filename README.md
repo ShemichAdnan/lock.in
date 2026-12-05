@@ -23,7 +23,7 @@ The dashboard refreshes its tables only while visible and not minimized. Samplin
 
 The **Today**, **This Week**, and **This Month** tabs group saved open and estimated time by application. Reports use the local time zone, with weeks starting on Monday and months starting on the first calendar day. The selected report refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross a report boundary contribute their overlapping open time. Their estimated time is excluded when it cannot be assigned to the selected period.
 
-In **Categories**, select a tracked application, enter a category such as `Study` or `Games`, and select **Save category**. Reports display the current category alongside past and present usage for that application. Saving an empty category clears the assignment.
+In **Categories**, select a tracked application, choose **Development**, **Gaming**, **Communication**, **Browsing**, or **Other**, or type a custom category. Select **Save category** to apply it. Reports display the current category alongside past and present usage for that application. Saving an empty category clears the assignment. You can search for applications by name, filter by category, and click a column header to sort the list.
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
