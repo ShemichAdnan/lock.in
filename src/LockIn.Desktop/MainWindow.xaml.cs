@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using LockIn.Desktop.Storage;
@@ -18,6 +19,8 @@ public partial class MainWindow : Window
     private readonly TimeSpan previousEstimated;
     private readonly TimeSpan previousIdle;
     private readonly Dictionary<string, string> applicationCategories;
+    private readonly List<CategoryApplicationRow> categoryApplications = [];
+    private readonly ListCollectionView categoryView;
     private readonly List<ApplicationSession> pendingSessions = [];
     private readonly Queue<ApplicationSession> recentSessions = new();
     private readonly DispatcherTimer activityTimer = new()
@@ -45,6 +48,10 @@ public partial class MainWindow : Window
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
         applicationCategories = sessionStore.ReadApplicationCategories();
+        categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
+        CategoryApplications.ItemsSource = categoryView;
+        RefreshCategoryFilters();
+        CategorySearch.TextChanged += (_, _) => RefreshCategoryResults();
 
         foreach (ApplicationSession session in sessionStore.ReadRecent(VisibleHistoryLimit).Reverse())
         {
@@ -311,55 +318,113 @@ public partial class MainWindow : Window
     {
         try
         {
-            string[] applications = sessionStore.ReadTrackedApplications()
+            CategoryApplicationRow[] applications = sessionStore.ReadTrackedApplications()
                 .Concat(openSessions.Select(session => session.ProcessName))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .Select(name => new CategoryApplicationRow(name, applicationCategories.GetValueOrDefault(name)))
                 .ToArray();
-            if (CategoryApplication.ItemsSource is IEnumerable<string> current &&
-                current.SequenceEqual(applications, StringComparer.OrdinalIgnoreCase))
+            if (!categoryApplications.SequenceEqual(applications))
             {
-                return;
+                categoryApplications.Clear();
+                categoryApplications.AddRange(applications);
+                RefreshCategoryResults();
             }
-
-            string? selection = CategoryApplication.SelectedItem as string;
-            string? selectedApp = applications.FirstOrDefault(name => StringComparer.OrdinalIgnoreCase.Equals(name, selection));
-            string draft = CategoryName.Text;
-            CategoryApplication.ItemsSource = applications;
-            CategoryApplication.SelectedItem = selectedApp ?? applications.FirstOrDefault();
-            if (selectedApp is not null)
+            else
             {
-                CategoryName.Text = draft;
-            }
-            else if (applications.Length == 0)
-            {
-                CategoryStatus.Text = "No tracked applications yet.";
+                RenderCategoryResultStatus();
             }
         }
         catch (SqliteException)
         {
-            CategoryStatus.Text = "Could not load tracked applications.";
+            CategoryResults.Text = "Could not load tracked applications.";
         }
+    }
+
+    private void RefreshCategoryFilters()
+    {
+        CategoryFilterOption? previous = CategoryFilter.SelectedItem as CategoryFilterOption;
+        CategoryFilterOption[] options =
+        [
+            new("All categories", null),
+            new("Without a category", null, OnlyUncategorized: true),
+            .. applicationCategories.Values
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .Select(name => new CategoryFilterOption($"Category: {name}", name))
+        ];
+        CategoryFilter.SelectionChanged -= CategoryFilterChanged;
+        CategoryFilter.ItemsSource = options;
+        CategoryFilter.SelectedItem = options.FirstOrDefault(option =>
+            previous is not null && option.OnlyUncategorized == previous.OnlyUncategorized &&
+            StringComparer.OrdinalIgnoreCase.Equals(option.Category, previous.Category)) ?? options[0];
+        CategoryFilter.SelectionChanged += CategoryFilterChanged;
+    }
+
+    private void CategoryFilterChanged(object sender, SelectionChangedEventArgs e) => RefreshCategoryResults();
+
+    private bool MatchesCategorySearch(object item)
+    {
+        var row = (CategoryApplicationRow)item;
+        if (!row.Application.Contains(CategorySearch.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return CategoryFilter.SelectedItem switch
+        {
+            CategoryFilterOption { OnlyUncategorized: true } => row.Category is null,
+            CategoryFilterOption { Category: string category } => StringComparer.OrdinalIgnoreCase.Equals(row.Category, category),
+            _ => true
+        };
+    }
+
+    private void RefreshCategoryResults()
+    {
+        var selection = CategoryApplications.SelectedItem as CategoryApplicationRow;
+        string draft = CategoryName.Text;
+        string status = CategoryStatus.Text;
+        categoryView.Refresh();
+        if (selection is not null)
+        {
+            CategoryApplicationRow? selectedApp = categoryApplications.FirstOrDefault(row =>
+                StringComparer.OrdinalIgnoreCase.Equals(row.Application, selection.Application));
+            if (selectedApp is not null && categoryView.Contains(selectedApp))
+            {
+                CategoryApplications.SelectedItem = selectedApp;
+                CategoryName.Text = draft;
+                CategoryStatus.Text = status;
+            }
+        }
+
+        RenderCategoryResultStatus();
+    }
+
+    private void RenderCategoryResultStatus()
+    {
+        CategoryResults.Text = categoryApplications.Count == 0 ? "No tracked applications yet."
+            : categoryView.IsEmpty ? "No applications match your search and filter." : "";
     }
 
     private void CategoryApplicationChanged(object sender, SelectionChangedEventArgs e)
     {
-        string? processName = CategoryApplication.SelectedItem as string;
-        CategoryName.IsEnabled = processName is not null;
-        SaveCategoryButton.IsEnabled = processName is not null;
-        CategoryName.Text = processName is null ? "" : applicationCategories.GetValueOrDefault(processName) ?? "";
+        var selected = CategoryApplications.SelectedItem as CategoryApplicationRow;
+        CategoryName.IsEnabled = selected is not null;
+        SaveCategoryButton.IsEnabled = selected is not null;
+        CategoryName.Text = selected?.Category ?? "";
         CategoryStatus.Text = "";
     }
 
     private void SaveCategory(object sender, RoutedEventArgs e)
     {
-        if (CategoryApplication.SelectedItem is not string processName)
+        if (CategoryApplications.SelectedItem is not CategoryApplicationRow selected)
         {
             return;
         }
 
         try
         {
+            string processName = selected.Application;
             string category = sessionStore.SetApplicationCategory(processName, CategoryName.Text);
             if (category.Length == 0)
             {
@@ -371,6 +436,10 @@ public partial class MainWindow : Window
             }
 
             CategoryName.Text = category;
+            categoryApplications[categoryApplications.IndexOf(selected)] =
+                selected with { Category = applicationCategories.GetValueOrDefault(processName) };
+            RefreshCategoryFilters();
+            RefreshCategoryResults();
             CategoryStatus.Text = category.Length == 0 ? "Category cleared." : "Category saved.";
         }
         catch (SqliteException)
@@ -445,4 +514,6 @@ public partial class MainWindow : Window
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications, string Status);
     private sealed record UsageRow(string Application, string Category, string Open, string Estimated);
+    private sealed record CategoryApplicationRow(string Application, string? Category);
+    private sealed record CategoryFilterOption(string Label, string? Category, bool OnlyUncategorized = false);
 }
