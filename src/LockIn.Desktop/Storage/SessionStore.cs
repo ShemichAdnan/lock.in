@@ -60,7 +60,14 @@ internal sealed class SessionStore : IDisposable
             {
                 command.CommandText = """
                     ALTER TABLE ApplicationSessions ADD COLUMN EndedAtUtcTicks INTEGER;
-                    PRAGMA user_version = 2;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 3)
+            {
+                command.CommandText = """
+                    ALTER TABLE ApplicationCategories ADD COLUMN ProductivityLabel TEXT;
+                    PRAGMA user_version = 3;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -129,40 +136,47 @@ internal sealed class SessionStore : IDisposable
         return applications;
     }
 
-    public Dictionary<string, string> ReadApplicationCategories()
+    public Dictionary<string, ApplicationClassification> ReadApplicationClassifications()
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ProcessKey, Category FROM ApplicationCategories;";
+        command.CommandText = "SELECT ProcessKey, Category, ProductivityLabel FROM ApplicationCategories;";
         using var reader = command.ExecuteReader();
-        var categories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var classifications = new Dictionary<string, ApplicationClassification>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())
         {
-            categories.Add(reader.GetString(0), reader.GetString(1));
+            string category = reader.GetString(1);
+            classifications.Add(reader.GetString(0), new(
+                category.Length == 0 ? null : category,
+                reader.IsDBNull(2) ? null : reader.GetString(2)));
         }
-        return categories;
+        return classifications;
     }
 
-    public string SetApplicationCategory(string processName, string category)
+    public ApplicationClassification SetApplicationClassification(string processName, string category, string productivityLabel)
     {
-        string trimmed = category.Trim();
+        category = category.Trim();
+        productivityLabel = productivityLabel.Trim();
         using var command = connection.CreateCommand();
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
 
-        if (trimmed.Length == 0)
+        if (category.Length == 0 && productivityLabel.Length == 0)
         {
             command.CommandText = "DELETE FROM ApplicationCategories WHERE ProcessKey = $process;";
         }
         else
         {
             command.CommandText = """
-                INSERT INTO ApplicationCategories (ProcessKey, Category) VALUES ($process, $category)
-                ON CONFLICT (ProcessKey) DO UPDATE SET Category = excluded.Category;
+                INSERT INTO ApplicationCategories (ProcessKey, Category, ProductivityLabel)
+                VALUES ($process, $category, $label)
+                ON CONFLICT (ProcessKey) DO UPDATE SET Category = excluded.Category,
+                    ProductivityLabel = excluded.ProductivityLabel;
                 """;
-            command.Parameters.AddWithValue("$category", trimmed);
+            command.Parameters.AddWithValue("$category", category);
+            command.Parameters.AddWithValue("$label", productivityLabel.Length == 0 ? (object)DBNull.Value : productivityLabel);
         }
 
         command.ExecuteNonQuery();
-        return trimmed;
+        return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel);
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
@@ -265,3 +279,4 @@ internal sealed class SessionStore : IDisposable
 
 internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
 internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
+internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel);

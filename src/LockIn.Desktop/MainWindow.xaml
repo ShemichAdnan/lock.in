@@ -23,6 +23,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
                         <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="*" MinWidth="120" />
+                        <DataGridTextColumn Header="Productivity label" Binding="{Binding ProductivityLabel, TargetNullValue=—}" Width="*" MinWidth="120" />
                         <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="115" />
                         <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="115" />
                     </DataGrid.Columns>
@@ -112,15 +113,28 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" />
                             <DataGridTextColumn Header="Category" Binding="{Binding Category, TargetNullValue=—}" Width="*" />
+                            <DataGridTextColumn Header="Productivity label" Binding="{Binding ProductivityLabel, TargetNullValue=—}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="CategoryResults" Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" />
-                    <StackPanel Grid.Row="3" Margin="0,4,0,0" HorizontalAlignment="Left" Width="340">
-                        <Label Content="_Category for selected application" Target="{Binding ElementName=CategoryName}" />
-                        <ComboBox x:Name="CategoryName" IsEditable="True" ShouldPreserveUserEnteredPrefix="True"
-                                  IsEnabled="False" AutomationProperties.Name="Category name" />
-                        <TextBlock Margin="0,5,0,10" Text="Leave the category blank to clear it." />
-                        <Button x:Name="SaveCategoryButton" Content="_Save category" Click="SaveCategory"
+                    <StackPanel Grid.Row="3" Margin="0,4,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,12,0">
+                                <Label Content="_Category" Target="{Binding ElementName=CategoryName}" />
+                                <ComboBox x:Name="CategoryName" IsEditable="True" ShouldPreserveUserEnteredPrefix="True"
+                                          IsEnabled="False" AutomationProperties.Name="Category name" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <Label Content="_Productivity label" Target="{Binding ElementName=ProductivityLabel}" />
+                                <TextBox x:Name="ProductivityLabel" IsEnabled="False" AutomationProperties.Name="Productivity label" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Margin="0,5,0,10" Text="Leave a field blank to clear it." />
+                        <Button x:Name="SaveClassificationButton" Content="_Save changes" Click="SaveClassification"
                                 HorizontalAlignment="Left" Padding="12,4" IsEnabled="False" />
                         <TextBlock x:Name="CategoryStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>

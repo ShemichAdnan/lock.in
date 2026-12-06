@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private readonly MediaActivityReader mediaReader = new();
     private readonly TimeSpan previousEstimated;
     private readonly TimeSpan previousIdle;
-    private readonly Dictionary<string, string> applicationCategories;
+    private readonly Dictionary<string, ApplicationClassification> applicationClassifications;
     private readonly List<CategoryApplicationRow> categoryApplications = [];
     private readonly ListCollectionView categoryView;
     private readonly List<ApplicationSession> pendingSessions = [];
@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
-        applicationCategories = sessionStore.ReadApplicationCategories();
+        applicationClassifications = sessionStore.ReadApplicationClassifications();
         categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
         CategoryApplications.ItemsSource = categoryView;
         CategoryName.ItemsSource = DefaultCategories;
@@ -299,9 +299,12 @@ public partial class MainWindow : Window
             PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
             string total = $"Estimated use {period}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
-                .Select(app => new UsageRow(app.Name, applicationCategories.GetValueOrDefault(app.Name) ?? "Uncategorized",
-                    FormatDuration(app.Open),
-                    app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
+                .Select(app =>
+                {
+                    ApplicationClassification classification = applicationClassifications.GetValueOrDefault(app.Name);
+                    return new UsageRow(app.Name, classification.Category ?? "Uncategorized", classification.ProductivityLabel,
+                        FormatDuration(app.Open), app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—");
+                })
                 .ToArray();
             string status = rows.Length == 0
                 ? $"No activity saved for {period} yet."
@@ -324,7 +327,7 @@ public partial class MainWindow : Window
                 .Concat(openSessions.Select(session => session.ProcessName))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .Select(name => new CategoryApplicationRow(name, applicationCategories.GetValueOrDefault(name)))
+                .Select(name => new CategoryApplicationRow(name, applicationClassifications.GetValueOrDefault(name)))
                 .ToArray();
             if (!categoryApplications.SequenceEqual(applications))
             {
@@ -350,7 +353,7 @@ public partial class MainWindow : Window
         [
             new("All categories", null),
             new("Without a category", null, OnlyUncategorized: true),
-            .. DefaultCategories.Concat(applicationCategories.Values)
+            .. DefaultCategories.Concat(applicationClassifications.Values.Select(value => value.Category).OfType<string>())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .Select(name => new CategoryFilterOption($"Category: {name}", name))
@@ -385,6 +388,7 @@ public partial class MainWindow : Window
     {
         var selection = CategoryApplications.SelectedItem as CategoryApplicationRow;
         string draft = CategoryName.Text;
+        string labelDraft = ProductivityLabel.Text;
         string status = CategoryStatus.Text;
         categoryView.Refresh();
         if (selection is not null)
@@ -395,6 +399,7 @@ public partial class MainWindow : Window
             {
                 CategoryApplications.SelectedItem = selectedApp;
                 CategoryName.Text = draft;
+                ProductivityLabel.Text = labelDraft;
                 CategoryStatus.Text = status;
             }
         }
@@ -412,12 +417,14 @@ public partial class MainWindow : Window
     {
         var selected = CategoryApplications.SelectedItem as CategoryApplicationRow;
         CategoryName.IsEnabled = selected is not null;
-        SaveCategoryButton.IsEnabled = selected is not null;
+        ProductivityLabel.IsEnabled = selected is not null;
+        SaveClassificationButton.IsEnabled = selected is not null;
         CategoryName.Text = selected?.Category ?? "";
+        ProductivityLabel.Text = selected?.ProductivityLabel ?? "";
         CategoryStatus.Text = "";
     }
 
-    private void SaveCategory(object sender, RoutedEventArgs e)
+    private void SaveClassification(object sender, RoutedEventArgs e)
     {
         if (CategoryApplications.SelectedItem is not CategoryApplicationRow selected)
         {
@@ -427,26 +434,28 @@ public partial class MainWindow : Window
         try
         {
             string processName = selected.Application;
-            string category = sessionStore.SetApplicationCategory(processName, CategoryName.Text);
-            if (category.Length == 0)
+            ApplicationClassification classification =
+                sessionStore.SetApplicationClassification(processName, CategoryName.Text, ProductivityLabel.Text);
+            if (classification == default)
             {
-                applicationCategories.Remove(processName);
+                applicationClassifications.Remove(processName);
             }
             else
             {
-                applicationCategories[processName] = category;
+                applicationClassifications[processName] = classification;
             }
 
-            CategoryName.Text = category;
+            CategoryName.Text = classification.Category ?? "";
+            ProductivityLabel.Text = classification.ProductivityLabel ?? "";
             categoryApplications[categoryApplications.IndexOf(selected)] =
-                selected with { Category = applicationCategories.GetValueOrDefault(processName) };
+                selected with { Classification = classification };
             RefreshCategoryFilters();
             RefreshCategoryResults();
-            CategoryStatus.Text = category.Length == 0 ? "Category cleared." : "Category saved.";
+            CategoryStatus.Text = "Changes saved.";
         }
         catch (SqliteException)
         {
-            CategoryStatus.Text = "Could not save the category.";
+            CategoryStatus.Text = "Could not save the changes.";
         }
     }
 
@@ -515,7 +524,11 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications, string Status);
-    private sealed record UsageRow(string Application, string Category, string Open, string Estimated);
-    private sealed record CategoryApplicationRow(string Application, string? Category);
+    private sealed record UsageRow(string Application, string Category, string? ProductivityLabel, string Open, string Estimated);
+    private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)
+    {
+        public string? Category => Classification.Category;
+        public string? ProductivityLabel => Classification.ProductivityLabel;
+    }
     private sealed record CategoryFilterOption(string Label, string? Category, bool OnlyUncategorized = false);
 }
