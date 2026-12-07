@@ -77,4 +77,16 @@ The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windo
 
 - Keep usage data on the device and support tracking offline as a standard Windows user.
 - Record application identity and session times. Exclude keystrokes and screenshots from collection.
-- Measure resource usage after background tracking is implemented. Initial targets are under 0.5% average CPU and under 50 MB of RAM for background tracking.
+- Keep background tracking under 0.5% average CPU and under 50 MB of RAM.
+
+### Initial background measurement
+
+On December 7, 2026, a Debug test host loaded LOCK.IN at commit `1644dbc` in the Windows notification area with the dashboard hidden and a separate SQLite database. After an 8-second warm-up, it took 60 memory samples over 60.34 seconds. The tracker saved activity during the run.
+
+| Metric | Result |
+| --- | ---: |
+| Average CPU, across 12 logical processors | 0.138% |
+| Working set, average / peak sample | 140.49 / 141.27 MiB |
+| Private bytes, average / peak sample | 64.39 / 64.77 MiB |
+
+The CPU average was below the target and memory was above it in this run. Working set is physical memory resident for the process, including shared pages. Private bytes measure committed process memory that cannot be shared. The figures include the test host. A longer measurement of the Release executable is pending.
