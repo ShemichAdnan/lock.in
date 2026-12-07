@@ -25,9 +25,13 @@ The **Today**, **This Week**, and **This Month** tabs group saved open and estim
 
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
+Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.
+
 In **Categories**, select a tracked application and choose **Development**, **Gaming**, **Communication**, **Browsing**, or **Other**, or type a custom category. You can also give the app a productivity label such as `Study` or `Break`. Leave either field blank to clear it. Reports display the app's current category and label alongside past and present usage. You can search for applications by name, filter by category, and click a column header to sort the list.
 
 To stop recording new activity for an app, select it in **Categories**, check **Exclude from tracking**, and select **Save changes**. Its previously recorded sessions stay in the reports. To resume recording, clear the checkbox and save again. The setting applies to all windows with the same process name.
+
+In **Categories**, choose **Excluded from tracking** from **Filter by category or tracking status** to find excluded apps.
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
@@ -60,7 +64,6 @@ The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windo
 
 ## Future ideas
 
-- Add an app-name search and category filter to **Today**, **This Week**, and **This Month**, so each report can show the matching apps and their usage within a selected category.
 - Consider an optional PIN for pausing or exiting on a shared computer. Review how to explain tracking to everyone who uses the device and what the Windows account permissions can enforce before designing the feature.
 
 ## Estimating use

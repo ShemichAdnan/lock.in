@@ -49,6 +49,9 @@ public partial class MainWindow : Window
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
         applicationClassifications = sessionStore.ReadApplicationClassifications();
+        TodayTab.Content = new UsageReport();
+        WeekTab.Content = new UsageReport();
+        MonthTab.Content = new UsageReport();
         categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
         CategoryApplications.ItemsSource = categoryView;
         CategoryName.ItemsSource = DefaultCategories;
@@ -270,6 +273,7 @@ public partial class MainWindow : Window
         DateOnly date = DateOnly.FromDateTime(DateTime.Today);
         displayedUsageDate = date;
         var tab = (TabItem)DashboardTabs.SelectedItem;
+        var report = (UsageReport)tab.Content;
         DateOnly firstDay;
         DateOnly endExclusive;
         string dateLabel;
@@ -299,12 +303,12 @@ public partial class MainWindow : Window
         try
         {
             PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
-            string total = $"Estimated use {period}   {FormatDuration(usage.Estimated)}";
+            string total = $"Total estimated use {period}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
                 .Select(app =>
                 {
                     ApplicationClassification classification = applicationClassifications.GetValueOrDefault(app.Name);
-                    return new UsageRow(app.Name, classification.Category ?? "Uncategorized", classification.ProductivityLabel,
+                    return new UsageRow(app.Name, classification.Category, classification.ProductivityLabel,
                         FormatDuration(app.Open), app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—");
                 })
                 .ToArray();
@@ -323,11 +327,11 @@ public partial class MainWindow : Window
                 .Select(group => new CategoryUsageRow(group.Category,
                     group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            tab.Content = new UsageSummary(dateLabel, total, rows, categories, status);
+            report.Update(new UsageSummary(dateLabel, total, rows, categories, status), BuildCategoryFilters());
         }
         catch (SqliteException)
         {
-            tab.Content = new UsageSummary(dateLabel, "", [], [], "Could not load activity for this period.");
+            report.Update(new UsageSummary(dateLabel, "", [], [], "Could not load activity for this period."), BuildCategoryFilters());
         }
     }
 
@@ -362,40 +366,54 @@ public partial class MainWindow : Window
     private void RefreshCategoryFilters()
     {
         CategoryFilterOption? previous = CategoryFilter.SelectedItem as CategoryFilterOption;
-        CategoryFilterOption[] options =
-        [
-            new("All categories", null),
-            new("Without a category", null, OnlyUncategorized: true),
-            .. DefaultCategories.Concat(applicationClassifications.Values.Select(value => value.Category).OfType<string>())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .Select(name => new CategoryFilterOption($"Category: {name}", name))
-        ];
+        CategoryFilterOption[] options = BuildCategoryFilters(includeTrackingStatus: true);
         CategoryFilter.SelectionChanged -= CategoryFilterChanged;
         CategoryFilter.ItemsSource = options;
-        CategoryFilter.SelectedItem = options.FirstOrDefault(option =>
-            previous is not null && option.OnlyUncategorized == previous.OnlyUncategorized &&
-            StringComparer.OrdinalIgnoreCase.Equals(option.Category, previous.Category)) ?? options[0];
+        CategoryFilter.SelectedItem = FindCategoryFilter(options, previous);
         CategoryFilter.SelectionChanged += CategoryFilterChanged;
     }
+
+    private CategoryFilterOption[] BuildCategoryFilters(bool includeTrackingStatus = false)
+    {
+        var options = new List<CategoryFilterOption>
+        {
+            new(includeTrackingStatus ? "All applications" : "All categories"),
+            new("Without a category", Kind: CategoryFilterKind.Uncategorized)
+        };
+        if (includeTrackingStatus)
+        {
+            options.Add(new("Excluded from tracking", Kind: CategoryFilterKind.Excluded));
+        }
+        options.AddRange(DefaultCategories.Concat(applicationClassifications.Values.Select(value => value.Category).OfType<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .Select(name => new CategoryFilterOption($"Category: {name}", name)));
+        return options.ToArray();
+    }
+
+    private static CategoryFilterOption FindCategoryFilter(
+        IReadOnlyList<CategoryFilterOption> options, CategoryFilterOption? previous) =>
+        options.FirstOrDefault(option => previous is not null && option.Kind == previous.Kind &&
+            StringComparer.OrdinalIgnoreCase.Equals(option.Category, previous.Category)) ?? options[0];
 
     private void CategoryFilterChanged(object sender, SelectionChangedEventArgs e) => RefreshCategoryResults();
 
     private bool MatchesCategorySearch(object item)
     {
         var row = (CategoryApplicationRow)item;
-        if (!row.Application.Contains(CategorySearch.Text.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return CategoryFilter.SelectedItem switch
-        {
-            CategoryFilterOption { OnlyUncategorized: true } => row.Category is null,
-            CategoryFilterOption { Category: string category } => StringComparer.OrdinalIgnoreCase.Equals(row.Category, category),
-            _ => true
-        };
+        return MatchesApplication(row.Application, CategorySearch.Text, row.Category, CategoryFilter.SelectedItem as CategoryFilterOption,
+            row.Classification.IsExcluded);
     }
+
+    private static bool MatchesApplication(string application, string search, string? category, CategoryFilterOption? filter,
+        bool isExcluded = false) =>
+        application.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) && (filter switch
+        {
+            { Kind: CategoryFilterKind.Uncategorized } => category is null,
+            { Kind: CategoryFilterKind.Excluded } => isExcluded,
+            { Category: string name } => StringComparer.OrdinalIgnoreCase.Equals(category, name),
+            _ => true
+        });
 
     private void RefreshCategoryResults()
     {
@@ -556,7 +574,7 @@ public partial class MainWindow : Window
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
         IReadOnlyList<CategoryUsageRow> Categories, string Status);
-    private sealed record UsageRow(string Application, string Category, string? ProductivityLabel, string Open, string Estimated);
+    private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated);
     private sealed record CategoryUsageRow(string? Category, string Estimated);
     private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)
     {
@@ -564,5 +582,6 @@ public partial class MainWindow : Window
         public string? ProductivityLabel => Classification.ProductivityLabel;
         public string Tracking => Classification.IsExcluded ? "Excluded" : "Included";
     }
-    private sealed record CategoryFilterOption(string Label, string? Category, bool OnlyUncategorized = false);
+    private enum CategoryFilterKind { AllOrNamed, Uncategorized, Excluded }
+    private sealed record CategoryFilterOption(string Label, string? Category = null, CategoryFilterKind Kind = CategoryFilterKind.AllOrNamed);
 }

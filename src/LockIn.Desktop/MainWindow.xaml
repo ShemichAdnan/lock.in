@@ -14,8 +14,25 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,14">
-                    <TextBlock Text="{Binding DateLabel}" FontSize="14" />
-                    <TextBlock Text="{Binding TotalLabel}" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Summary.DateLabel}" FontSize="14" />
+                    <TextBlock Text="{Binding Summary.TotalLabel}" FontSize="22" FontWeight="SemiBold" />
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <Label Content="_Search applications" Target="{Binding ElementName=ReportSearch}" />
+                            <TextBox x:Name="ReportSearch" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Search report applications" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <Label Content="_Filter by category" Target="{Binding ElementName=ReportCategory}" />
+                            <ComboBox x:Name="ReportCategory" ItemsSource="{Binding Filters}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedFilter, Mode=TwoWay}" IsSynchronizedWithCurrentItem="False"
+                                      AutomationProperties.Name="Filter report by category" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
                 <Grid Grid.Row="1">
                     <Grid.RowDefinitions>
@@ -23,19 +40,19 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="2*" />
                     </Grid.RowDefinitions>
-                    <DataGrid ItemsSource="{Binding Applications}" AutoGenerateColumns="False"
+                    <DataGrid ItemsSource="{Binding VisibleApplications}" AutoGenerateColumns="False"
                               IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
                               HeadersVisibility="Column" AutomationProperties.Name="Applications in the selected period">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
-                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category, TargetNullValue=Uncategorized}" Width="*" MinWidth="120" />
                             <DataGridTextColumn Header="Productivity label" Binding="{Binding ProductivityLabel, TargetNullValue=—}" Width="*" MinWidth="120" />
                             <DataGridTextColumn Header="Open" Binding="{Binding Open}" Width="115" />
                             <DataGridTextColumn Header="Estimated" Binding="{Binding Estimated}" Width="115" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Grid.Row="1" Margin="0,10,0,6" Text="Estimated use by category" FontWeight="SemiBold" />
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding Categories}" AutoGenerateColumns="False"
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding Summary.Categories}" AutoGenerateColumns="False"
                               IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
                               HeadersVisibility="Column" AutomationProperties.Name="Estimated use by category">
                         <DataGrid.Columns>
@@ -44,7 +61,10 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
-                <TextBlock Text="{Binding Status}" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                    <TextBlock Text="{Binding FilterStatus}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Summary.Status}" TextWrapping="Wrap" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -117,9 +137,9 @@
                             <TextBox x:Name="CategorySearch" AutomationProperties.Name="Search applications" />
                         </StackPanel>
                         <StackPanel Grid.Column="1">
-                            <Label Content="_Filter by category" Target="{Binding ElementName=CategoryFilter}" />
+                            <Label Content="_Filter by category or tracking status" Target="{Binding ElementName=CategoryFilter}" />
                             <ComboBox x:Name="CategoryFilter" DisplayMemberPath="Label"
-                                      AutomationProperties.Name="Filter by category" />
+                                      AutomationProperties.Name="Filter by category or tracking status" />
                         </StackPanel>
                     </Grid>
                     <DataGrid x:Name="CategoryApplications" Grid.Row="1" AutoGenerateColumns="False"
