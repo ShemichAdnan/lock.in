@@ -13,7 +13,7 @@ internal static class ApplicationWindowReader
     private const int CloakedAttribute = 14;
     private const uint AppOrInheritedCloak = 0x1 | 0x4;
 
-    public static OpenApplications? Read()
+    public static OpenApplications? Read(Func<string, bool> isExcluded)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var windowAreas = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -24,7 +24,7 @@ internal static class ApplicationWindowReader
         bool completed = EnumWindows((window, _) =>
         {
             if (window != shell && IsApplicationWindow(window, out uint cloak) &&
-                ReadProcessName(window, processNames) is string name)
+                ReadProcessName(window, processNames) is string name && !isExcluded(name))
             {
                 names.Add(name);
                 if (cloak == 0 && !IsIconic(window) && GetWindowRect(window, out WindowRect rect))
@@ -38,7 +38,13 @@ internal static class ApplicationWindowReader
             return true;
         }, 0);
 
-        return completed ? new(names, windowAreas, ReadProcessName(foreground, processNames)) : null;
+        if (!completed)
+        {
+            return null;
+        }
+
+        string? foregroundName = ReadProcessName(foreground, processNames);
+        return new(names, windowAreas, foregroundName is not null && isExcluded(foregroundName) ? null : foregroundName);
     }
 
     private static bool IsApplicationWindow(nint window, out uint cloak)

@@ -48,6 +48,23 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         return completed;
     }
 
+    public ActivitySnapshot? ExcludeApplication(string name, TimeSpan? timeSinceInput)
+    {
+        if (previous is not ActivitySignals signals || !signals.Applications.ProcessNames.Contains(name))
+        {
+            return null;
+        }
+
+        StringComparer comparer = StringComparer.OrdinalIgnoreCase;
+        var names = new HashSet<string>(signals.Applications.ProcessNames, comparer);
+        var areas = new Dictionary<string, long>(signals.Applications.WindowAreas, comparer);
+        names.Remove(name);
+        areas.Remove(name);
+        string? foreground = signals.Applications.ForegroundProcessName;
+        var applications = new OpenApplications(names, areas, comparer.Equals(foreground, name) ? null : foreground);
+        return Observe(signals with { Applications = applications, TimeSinceInput = timeSinceInput });
+    }
+
     private void TrackUntil(long now, DateTimeOffset utcNow, List<ApplicationSession> completed)
     {
         if (previous is not ActivitySignals signals)

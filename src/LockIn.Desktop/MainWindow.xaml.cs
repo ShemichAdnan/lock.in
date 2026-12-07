@@ -135,7 +135,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        OpenApplications? applications = ApplicationWindowReader.Read();
+        OpenApplications? applications = ApplicationWindowReader.Read(IsExcludedFromTracking);
         if (applications is null)
         {
             return;
@@ -158,6 +158,8 @@ public partial class MainWindow : Window
             SaveCheckpoint(snapshot.Open);
         }
     }
+
+    private bool IsExcludedFromTracking(string name) => applicationClassifications.GetValueOrDefault(name).IsExcluded;
 
     private void UpdateTrackingState(object? sender, EventArgs e)
     {
@@ -335,6 +337,7 @@ public partial class MainWindow : Window
         {
             CategoryApplicationRow[] applications = sessionStore.ReadTrackedApplications()
                 .Concat(openSessions.Select(session => session.ProcessName))
+                .Concat(pendingSessions.Select(session => session.ProcessName))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .Select(name => new CategoryApplicationRow(name, applicationClassifications.GetValueOrDefault(name)))
@@ -399,6 +402,7 @@ public partial class MainWindow : Window
         var selection = CategoryApplications.SelectedItem as CategoryApplicationRow;
         string draft = CategoryName.Text;
         string labelDraft = ProductivityLabel.Text;
+        bool? excludeDraft = ExcludeFromTracking.IsChecked;
         string status = CategoryStatus.Text;
         categoryView.Refresh();
         if (selection is not null)
@@ -410,6 +414,7 @@ public partial class MainWindow : Window
                 CategoryApplications.SelectedItem = selectedApp;
                 CategoryName.Text = draft;
                 ProductivityLabel.Text = labelDraft;
+                ExcludeFromTracking.IsChecked = excludeDraft;
                 CategoryStatus.Text = status;
             }
         }
@@ -428,9 +433,11 @@ public partial class MainWindow : Window
         var selected = CategoryApplications.SelectedItem as CategoryApplicationRow;
         CategoryName.IsEnabled = selected is not null;
         ProductivityLabel.IsEnabled = selected is not null;
+        ExcludeFromTracking.IsEnabled = selected is not null;
         SaveClassificationButton.IsEnabled = selected is not null;
         CategoryName.Text = selected?.Category ?? "";
         ProductivityLabel.Text = selected?.ProductivityLabel ?? "";
+        ExcludeFromTracking.IsChecked = selected?.Classification.IsExcluded ?? false;
         CategoryStatus.Text = "";
     }
 
@@ -445,7 +452,8 @@ public partial class MainWindow : Window
         {
             string processName = selected.Application;
             ApplicationClassification classification =
-                sessionStore.SetApplicationClassification(processName, CategoryName.Text, ProductivityLabel.Text);
+                sessionStore.SetApplicationClassification(processName, CategoryName.Text, ProductivityLabel.Text,
+                    ExcludeFromTracking.IsChecked == true);
             if (classification == default)
             {
                 applicationClassifications.Remove(processName);
@@ -453,6 +461,19 @@ public partial class MainWindow : Window
             else
             {
                 applicationClassifications[processName] = classification;
+            }
+
+            if (classification.IsExcluded && !selected.Classification.IsExcluded)
+            {
+                if (sessionTracker.ExcludeApplication(processName, InputIdleReader.ReadIdleDuration()) is ActivitySnapshot snapshot)
+                {
+                    openSessions = snapshot.Open;
+                    AddToHistory(snapshot.Completed);
+                }
+                if (StringComparer.OrdinalIgnoreCase.Equals(processName, foregroundProcessName))
+                {
+                    foregroundProcessName = null;
+                }
             }
 
             CategoryName.Text = classification.Category ?? "";
@@ -541,6 +562,7 @@ public partial class MainWindow : Window
     {
         public string? Category => Classification.Category;
         public string? ProductivityLabel => Classification.ProductivityLabel;
+        public string Tracking => Classification.IsExcluded ? "Excluded" : "Included";
     }
     private sealed record CategoryFilterOption(string Label, string? Category, bool OnlyUncategorized = false);
 }

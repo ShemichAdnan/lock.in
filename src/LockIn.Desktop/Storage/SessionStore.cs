@@ -67,7 +67,14 @@ internal sealed class SessionStore : IDisposable
             {
                 command.CommandText = """
                     ALTER TABLE ApplicationCategories ADD COLUMN ProductivityLabel TEXT;
-                    PRAGMA user_version = 3;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 4)
+            {
+                command.CommandText = """
+                    ALTER TABLE ApplicationCategories ADD COLUMN IsExcluded INTEGER NOT NULL DEFAULT 0;
+                    PRAGMA user_version = 4;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -139,7 +146,7 @@ internal sealed class SessionStore : IDisposable
     public Dictionary<string, ApplicationClassification> ReadApplicationClassifications()
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ProcessKey, Category, ProductivityLabel FROM ApplicationCategories;";
+        command.CommandText = "SELECT ProcessKey, Category, ProductivityLabel, IsExcluded FROM ApplicationCategories;";
         using var reader = command.ExecuteReader();
         var classifications = new Dictionary<string, ApplicationClassification>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())
@@ -147,36 +154,40 @@ internal sealed class SessionStore : IDisposable
             string category = reader.GetString(1);
             classifications.Add(reader.GetString(0), new(
                 category.Length == 0 ? null : category,
-                reader.IsDBNull(2) ? null : reader.GetString(2)));
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetBoolean(3)));
         }
         return classifications;
     }
 
-    public ApplicationClassification SetApplicationClassification(string processName, string category, string productivityLabel)
+    public ApplicationClassification SetApplicationClassification(
+        string processName, string category, string productivityLabel, bool isExcluded)
     {
         category = category.Trim();
         productivityLabel = productivityLabel.Trim();
         using var command = connection.CreateCommand();
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
 
-        if (category.Length == 0 && productivityLabel.Length == 0)
+        if (category.Length == 0 && productivityLabel.Length == 0 && !isExcluded)
         {
             command.CommandText = "DELETE FROM ApplicationCategories WHERE ProcessKey = $process;";
         }
         else
         {
             command.CommandText = """
-                INSERT INTO ApplicationCategories (ProcessKey, Category, ProductivityLabel)
-                VALUES ($process, $category, $label)
+                INSERT INTO ApplicationCategories (ProcessKey, Category, ProductivityLabel, IsExcluded)
+                VALUES ($process, $category, $label, $excluded)
                 ON CONFLICT (ProcessKey) DO UPDATE SET Category = excluded.Category,
-                    ProductivityLabel = excluded.ProductivityLabel;
+                    ProductivityLabel = excluded.ProductivityLabel,
+                    IsExcluded = excluded.IsExcluded;
                 """;
             command.Parameters.AddWithValue("$category", category);
             command.Parameters.AddWithValue("$label", productivityLabel.Length == 0 ? (object)DBNull.Value : productivityLabel);
+            command.Parameters.AddWithValue("$excluded", isExcluded);
         }
 
         command.ExecuteNonQuery();
-        return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel);
+        return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel, isExcluded);
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
@@ -279,4 +290,4 @@ internal sealed class SessionStore : IDisposable
 
 internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
 internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
-internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel);
+internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel, bool IsExcluded);
