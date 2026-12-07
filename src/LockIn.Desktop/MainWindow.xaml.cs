@@ -311,11 +311,21 @@ public partial class MainWindow : Window
                 : usage.HasIncompleteEstimates
                     ? "Some saved sessions have no estimate for this period and are excluded from the estimated total."
                     : "";
-            tab.Content = new UsageSummary(dateLabel, total, rows, status);
+            CategoryUsageRow[] categories = usage.Applications
+                .GroupBy(app => applicationClassifications.GetValueOrDefault(app.Name).Category, StringComparer.OrdinalIgnoreCase)
+                .Select(group => (Category: group.Key, Estimated: group.Any(app => app.Estimated.HasValue)
+                    ? TimeSpan.FromTicks(group.Sum(app => app.Estimated?.Ticks ?? 0))
+                    : (TimeSpan?)null))
+                .OrderByDescending(group => group.Estimated)
+                .ThenBy(group => group.Category ?? "Uncategorized", StringComparer.OrdinalIgnoreCase)
+                .Select(group => new CategoryUsageRow(group.Category,
+                    group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
+                .ToArray();
+            tab.Content = new UsageSummary(dateLabel, total, rows, categories, status);
         }
         catch (SqliteException)
         {
-            tab.Content = new UsageSummary(dateLabel, "", [], "Could not load activity for this period.");
+            tab.Content = new UsageSummary(dateLabel, "", [], [], "Could not load activity for this period.");
         }
     }
 
@@ -523,8 +533,10 @@ public partial class MainWindow : Window
     }
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
-    private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications, string Status);
+    private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
+        IReadOnlyList<CategoryUsageRow> Categories, string Status);
     private sealed record UsageRow(string Application, string Category, string? ProductivityLabel, string Open, string Estimated);
+    private sealed record CategoryUsageRow(string? Category, string Estimated);
     private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)
     {
         public string? Category => Classification.Category;
