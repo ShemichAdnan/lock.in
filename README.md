@@ -66,6 +66,8 @@ dotnet test LockIn.sln
 
 The tracking tests simulate time, focus and media signals. The SQLite tests create a temporary database per test and remove it afterwards.
 
+GitHub Actions builds the solution in Release mode and runs the same tests on Windows on pushes to `main` and pull requests targeting `main`. See the **Actions** tab for results.
+
 ## First milestones
 
 1. Track focus, open time, and playback, and store estimated use in local SQLite.

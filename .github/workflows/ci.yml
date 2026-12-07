@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test on Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore LockIn.sln
+
+      - name: Build
+        run: dotnet build LockIn.sln --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test LockIn.sln --configuration Release --no-build --no-restore
