@@ -56,6 +56,16 @@ To check the pause, lock Windows with `Win+L` and unlock it after a short wait. 
 
 The database lives at `%LOCALAPPDATA%\LockIn\activity.db`. LOCK.IN samples windows about once a second while it is running, so very brief openings can fall between samples. The list is based on desktop windows, so a background service or a tray-only app without an open window is outside its scope.
 
+## Automated tests
+
+Run the xUnit tests from the repository root on Windows with the .NET 10 SDK.
+
+```powershell
+dotnet test LockIn.sln
+```
+
+The tracking tests simulate time, focus and media signals. The SQLite tests create a temporary database per test and remove it afterwards.
+
 ## First milestones
 
 1. Track focus, open time, and playback, and store estimated use in local SQLite.

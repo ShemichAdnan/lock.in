@@ -7,6 +7,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5069CE0C-061
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LockIn.Desktop", "src\LockIn.Desktop\LockIn.Desktop.csproj", "{9DE44880-FCD0-452B-B804-F39A0CB04227}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{A3F6F0AB-C10B-40A8-910A-C810BBC9729C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LockIn.Tests", "tests\LockIn.Tests\LockIn.Tests.csproj", "{EA1ABC84-3334-43CC-8A62-673772B7B964}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,8 +24,13 @@ Global
 		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9DE44880-FCD0-452B-B804-F39A0CB04227}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EA1ABC84-3334-43CC-8A62-673772B7B964}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA1ABC84-3334-43CC-8A62-673772B7B964}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA1ABC84-3334-43CC-8A62-673772B7B964}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EA1ABC84-3334-43CC-8A62-673772B7B964}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{9DE44880-FCD0-452B-B804-F39A0CB04227} = {5069CE0C-0611-4ED8-A5E5-C44A6FC6B159}
+		{EA1ABC84-3334-43CC-8A62-673772B7B964} = {A3F6F0AB-C10B-40A8-910A-C810BBC9729C}
 	EndGlobalSection
 EndGlobal
