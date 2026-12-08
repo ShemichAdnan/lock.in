@@ -86,7 +86,16 @@ internal sealed class SessionStore : IDisposable
             {
                 command.CommandText = """
                     ALTER TABLE ApplicationCategories ADD COLUMN IsExcluded INTEGER NOT NULL DEFAULT 0;
-                    PRAGMA user_version = 4;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 5)
+            {
+                command.CommandText = """
+                    ALTER TABLE ApplicationLimits ADD COLUMN OverrideDay INTEGER;
+                    ALTER TABLE ApplicationLimits ADD COLUMN ExtraMinutes INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE ApplicationLimits ADD COLUMN IsPaused INTEGER NOT NULL DEFAULT 0;
+                    PRAGMA user_version = 5;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -202,17 +211,43 @@ internal sealed class SessionStore : IDisposable
         return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel, isExcluded);
     }
 
-    public Dictionary<string, int> ReadApplicationLimits()
+    public Dictionary<string, ApplicationLimit> ReadApplicationLimits(DateOnly day)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ProcessKey, DailyMinutes FROM ApplicationLimits;";
+        command.CommandText = """
+            SELECT ProcessKey, DailyMinutes,
+                   CASE WHEN OverrideDay = $day THEN ExtraMinutes ELSE 0 END,
+                   CASE WHEN OverrideDay = $day THEN IsPaused ELSE 0 END
+            FROM ApplicationLimits;
+            """;
+        command.Parameters.AddWithValue("$day", day.DayNumber);
         using var reader = command.ExecuteReader();
-        var limits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var limits = new Dictionary<string, ApplicationLimit>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())
         {
-            limits.Add(reader.GetString(0), reader.GetInt32(1));
+            limits.Add(reader.GetString(0), new(reader.GetInt32(1), reader.GetInt32(2), reader.GetBoolean(3)));
         }
         return limits;
+    }
+
+    public void SetApplicationLimitOverride(string processName, DateOnly day, int extraMinutes, bool isPaused)
+    {
+        if (extraMinutes is < 0 or > MaximumDailyLimitMinutes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(extraMinutes));
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE ApplicationLimits
+            SET OverrideDay = $day, ExtraMinutes = $extra, IsPaused = $paused
+            WHERE ProcessKey = $process;
+            """;
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+        command.Parameters.AddWithValue("$day", day.DayNumber);
+        command.Parameters.AddWithValue("$extra", extraMinutes);
+        command.Parameters.AddWithValue("$paused", isPaused);
+        command.ExecuteNonQuery();
     }
 
     public void SetApplicationLimit(string processName, int? dailyMinutes)
@@ -359,3 +394,7 @@ internal sealed class SessionStore : IDisposable
 internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
 internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
 internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel, bool IsExcluded);
+internal readonly record struct ApplicationLimit(int DailyMinutes, int ExtraMinutes, bool IsPaused)
+{
+    public int EffectiveMinutes => Math.Min(SessionStore.MaximumDailyLimitMinutes, DailyMinutes + ExtraMinutes);
+}

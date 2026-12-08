@@ -33,7 +33,9 @@ To stop recording new activity for an app, select it in **Categories**, check **
 
 In **Categories**, choose **Excluded from tracking** from **Filter by category or tracking status** to find excluded apps.
 
-In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minutes, and choose **Save limit**. Save an empty field to remove the limit. Progress uses today's recorded **Estimated** time and refreshes after activity is saved. At local midnight, progress starts counting the new day with the same saved limit. Earlier records without an estimate do not contribute to limit usage.
+In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minutes, and choose **Save limit**. Save an empty field to remove the limit. Progress uses today's recorded **Estimated** time and refreshes after activity is saved. Earlier records without an estimate do not contribute to limit usage.
+
+**Add 15 min today** raises today's limit by up to 15 minutes, capped at 1440 minutes. **Pause for today** silences limit notifications while usage continues to count. **Resume limit** uses all of today's recorded usage, including any time during the pause. At local midnight, the extension and pause expire and the saved daily limit applies to the new day.
 
 LOCK.IN sends a Windows notification when an app is close to its limit and when it reaches it, even with the dashboard hidden. The warning starts at five minutes remaining or 20% of the limit remaining, whichever is smaller. Each app can trigger each stage once per local day, including across restarts. Notifications are reminders and the app can stay open.
 

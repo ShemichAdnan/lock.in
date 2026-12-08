@@ -101,18 +101,19 @@ public sealed class SessionStoreTests : IDisposable
     [Fact]
     public void DailyLimitPersistsAndCanBeUpdatedOrRemoved()
     {
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
         using (var store = new SessionStore(databasePath))
         {
-            Assert.Empty(store.ReadApplicationLimits());
+            Assert.Empty(store.ReadApplicationLimits(day));
             store.SetApplicationLimit("editor", 30);
         }
 
         using var reopened = new SessionStore(databasePath);
-        Assert.Equal(30, reopened.ReadApplicationLimits()["EDITOR"]);
+        Assert.Equal(30, reopened.ReadApplicationLimits(day)["EDITOR"].DailyMinutes);
         reopened.SetApplicationLimit("Editor", 60);
-        Assert.Equal(60, Assert.Single(reopened.ReadApplicationLimits()).Value);
+        Assert.Equal(60, Assert.Single(reopened.ReadApplicationLimits(day)).Value.DailyMinutes);
         reopened.SetApplicationLimit("editor", null);
-        Assert.Empty(reopened.ReadApplicationLimits());
+        Assert.Empty(reopened.ReadApplicationLimits(day));
     }
 
     [Theory]
@@ -125,7 +126,42 @@ public sealed class SessionStoreTests : IDisposable
         store.SetApplicationLimit("editor", 1440);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => store.SetApplicationLimit("editor", minutes));
-        Assert.Equal(1440, store.ReadApplicationLimits()["editor"]);
+        Assert.Equal(1440, store.ReadApplicationLimits(DateOnly.FromDateTime(Start.UtcDateTime))["editor"].DailyMinutes);
+    }
+
+    [Fact]
+    public void DailyOverridesSurviveRestartAndExpireOnTheNextLocalDay()
+    {
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        using (var store = new SessionStore(databasePath))
+        {
+            store.SetApplicationLimit("editor", 60);
+            store.SetApplicationLimitOverride("EDITOR", day, 15, isPaused: true);
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        Assert.Equal(new ApplicationLimit(60, 15, true), reopened.ReadApplicationLimits(day)["editor"]);
+        Assert.Equal(new ApplicationLimit(60, 0, false), reopened.ReadApplicationLimits(day.AddDays(1))["editor"]);
+        reopened.SetApplicationLimitOverride("editor", day, 15, isPaused: false);
+        Assert.Equal(75, reopened.ReadApplicationLimits(day)["editor"].EffectiveMinutes);
+        Assert.False(reopened.ReadApplicationLimits(day)["editor"].IsPaused);
+
+        reopened.SetApplicationLimit("editor", null);
+        reopened.SetApplicationLimit("editor", 20);
+        Assert.Equal(new ApplicationLimit(20, 0, false), reopened.ReadApplicationLimits(day)["editor"]);
+    }
+
+    [Fact]
+    public void EditingTheBaseLimitKeepsTodaysExtensionWithinTheMaximum()
+    {
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        using var store = new SessionStore(databasePath);
+        store.SetApplicationLimit("editor", 60);
+        store.SetApplicationLimitOverride("editor", day, 15, isPaused: false);
+        store.SetApplicationLimit("editor", 1435);
+
+        Assert.Equal(1440, store.ReadApplicationLimits(day)["editor"].EffectiveMinutes);
+        Assert.Equal(1435, store.ReadApplicationLimits(day.AddDays(1))["editor"].EffectiveMinutes);
     }
 
     [Fact]

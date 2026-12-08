@@ -192,6 +192,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" />
                             <DataGridTextColumn Header="Daily limit (minutes)" Binding="{Binding DailyMinutes, TargetNullValue=—}" Width="170" />
+                            <DataGridTextColumn Header="Today's limit" Binding="{Binding TodayLimit}" Width="100" CanUserSort="False" />
                             <DataGridTextColumn Header="Used today" Binding="{Binding UsedToday}" Width="100" CanUserSort="False" />
                             <DataGridTextColumn Header="Remaining" Binding="{Binding RemainingToday}" Width="100" CanUserSort="False" />
                             <DataGridTemplateColumn Header="Progress" Width="105" CanUserSort="False">
@@ -211,8 +212,14 @@
                         <TextBox x:Name="DailyLimitMinutes" IsEnabled="False" Width="120" HorizontalAlignment="Left"
                                  AutomationProperties.Name="Daily limit in minutes" />
                         <TextBlock Margin="0,5,0,8" Text="Enter 1 to 1440 minutes. Leave blank to remove the limit." />
-                        <Button x:Name="SaveLimitButton" Content="_Save limit" Click="SaveLimit"
-                                HorizontalAlignment="Left" Padding="12,4" IsEnabled="False" />
+                        <WrapPanel>
+                            <Button x:Name="SaveLimitButton" Content="_Save limit" Click="SaveLimit"
+                                    Padding="12,4" IsEnabled="False" Margin="0,0,8,0" />
+                            <Button x:Name="ExtendLimitButton" Content="Add 15 min today" Click="ExtendLimit"
+                                    Padding="12,4" IsEnabled="False" Margin="0,0,8,0" />
+                            <Button x:Name="PauseLimitButton" Content="Pause for today" Click="ToggleLimitPause"
+                                    Padding="12,4" IsEnabled="False" />
+                        </WrapPanel>
                         <TextBlock x:Name="LimitStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="LimitLoadStatus" TextWrapping="Wrap" />
                     </StackPanel>
