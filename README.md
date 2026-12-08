@@ -37,7 +37,9 @@ In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minu
 
 **Add 15 min today** raises today's limit by up to 15 minutes, capped at 1440 minutes. **Pause for today** silences limit notifications while usage continues to count. **Resume limit** uses all of today's recorded usage, including any time during the pause. At local midnight, the extension and pause expire and the saved daily limit applies to the new day.
 
-LOCK.IN sends a Windows notification when an app is close to its limit and when it reaches it, even with the dashboard hidden. The warning starts at five minutes remaining or 20% of the limit remaining, whichever is smaller. Each app can trigger each stage once per local day, including across restarts. Notifications are reminders and the app can stay open.
+LOCK.IN shows reminders when an app is close to its limit and when it reaches it, even with the dashboard hidden. The warning starts at five minutes remaining or 20% of the limit remaining, whichever is smaller. Each stage is sent once until the limit changes or a new local day begins. If today's usage already meets the new limit, the next check sends the reached reminder.
+
+When an app reaches its limit, a LOCK.IN desktop popup offers **+15 min** if the full extension fits within the daily maximum and the shortcut is still available. You can use this shortcut once per app per local day, including across restarts. Further reminders use the Windows notification area. Manual changes in **App Limits** remain available.
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 

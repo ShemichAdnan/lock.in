@@ -7,6 +7,7 @@ namespace LockIn.Desktop.Storage;
 internal sealed class SessionStore : IDisposable
 {
     public const int MaximumDailyLimitMinutes = 24 * 60;
+    public const int QuickExtensionMinutes = 15;
 
     private readonly FileStream writerLock;
     private readonly SqliteConnection connection;
@@ -96,6 +97,33 @@ internal sealed class SessionStore : IDisposable
                     ALTER TABLE ApplicationLimits ADD COLUMN ExtraMinutes INTEGER NOT NULL DEFAULT 0;
                     ALTER TABLE ApplicationLimits ADD COLUMN IsPaused INTEGER NOT NULL DEFAULT 0;
                     PRAGMA user_version = 5;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 6)
+            {
+                command.CommandText = """
+                    ALTER TABLE ApplicationLimitAlerts ADD COLUMN QuickExtensionUsed INTEGER NOT NULL DEFAULT 0;
+                    CREATE TRIGGER ResetAlertsAfterBaseLimitChange
+                    AFTER UPDATE OF DailyMinutes ON ApplicationLimits
+                    WHEN OLD.DailyMinutes <> NEW.DailyMinutes
+                    BEGIN
+                        UPDATE ApplicationLimitAlerts SET AlertLevel = 0 WHERE ProcessKey = NEW.ProcessKey;
+                    END;
+                    CREATE TRIGGER ResetAlertsAfterLimitRemoval
+                    AFTER DELETE ON ApplicationLimits
+                    BEGIN
+                        UPDATE ApplicationLimitAlerts SET AlertLevel = 0 WHERE ProcessKey = OLD.ProcessKey;
+                    END;
+                    CREATE TRIGGER ResetAlertsAfterExtension
+                    AFTER UPDATE OF ExtraMinutes ON ApplicationLimits
+                    WHEN MIN(1440, NEW.DailyMinutes + NEW.ExtraMinutes) <>
+                         MIN(1440, OLD.DailyMinutes + CASE WHEN OLD.OverrideDay = NEW.OverrideDay THEN OLD.ExtraMinutes ELSE 0 END)
+                    BEGIN
+                        UPDATE ApplicationLimitAlerts SET AlertLevel = 0
+                        WHERE ProcessKey = NEW.ProcessKey AND LocalDay = NEW.OverrideDay;
+                    END;
+                    PRAGMA user_version = 6;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -237,7 +265,14 @@ internal sealed class SessionStore : IDisposable
             throw new ArgumentOutOfRangeException(nameof(extraMinutes));
         }
 
+        WriteApplicationLimitOverride(processName, day, extraMinutes, isPaused);
+    }
+
+    private void WriteApplicationLimitOverride(string processName, DateOnly day, int extraMinutes, bool isPaused,
+        SqliteTransaction? transaction = null)
+    {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             UPDATE ApplicationLimits
             SET OverrideDay = $day, ExtraMinutes = $extra, IsPaused = $paused
@@ -291,6 +326,51 @@ internal sealed class SessionStore : IDisposable
         command.Parameters.AddWithValue("$day", day.DayNumber);
         command.Parameters.AddWithValue("$level", (int)level);
         return command.ExecuteNonQuery() > 0;
+    }
+
+    public bool CanQuickExtendLimit(string processName, DateOnly day, ApplicationLimit limit)
+    {
+        if (limit.IsPaused || limit.EffectiveMinutes > MaximumDailyLimitMinutes - QuickExtensionMinutes)
+        {
+            return false;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1 FROM ApplicationLimitAlerts
+            WHERE ProcessKey = $process AND LocalDay = $day AND AlertLevel = $reached AND QuickExtensionUsed = 0;
+            """;
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+        command.Parameters.AddWithValue("$day", day.DayNumber);
+        command.Parameters.AddWithValue("$reached", (int)DailyLimitAlertLevel.Reached);
+        return command.ExecuteScalar() is not null;
+    }
+
+    public bool TryQuickExtendLimit(string processName, DateOnly day, int expectedMinutes)
+    {
+        if (!ReadApplicationLimits(day).TryGetValue(processName, out ApplicationLimit limit) ||
+            limit.EffectiveMinutes != expectedMinutes || !CanQuickExtendLimit(processName, day, limit))
+        {
+            return false;
+        }
+
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE ApplicationLimitAlerts SET QuickExtensionUsed = 1
+            WHERE ProcessKey = $process AND LocalDay = $day AND QuickExtensionUsed = 0;
+            """;
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+        command.Parameters.AddWithValue("$day", day.DayNumber);
+        if (command.ExecuteNonQuery() == 0)
+        {
+            return false;
+        }
+
+        WriteApplicationLimitOverride(processName, day, limit.ExtraMinutes + QuickExtensionMinutes, false, transaction);
+        transaction.Commit();
+        return true;
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)

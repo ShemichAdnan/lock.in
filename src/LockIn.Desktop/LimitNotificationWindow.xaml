@@ -1,0 +1,21 @@
+<Window x:Class="LockIn.Desktop.LimitNotificationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LOCK.IN · App Limits" Width="350" MaxHeight="330" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStyle="ToolWindow" ShowActivated="False"
+        ShowInTaskbar="False" Topmost="True">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="Alerts" Margin="14">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,0,0,10">
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <Button Content="+15 min" Tag="{Binding}" Click="Extend"
+                                HorizontalAlignment="Left" Padding="10,3"
+                                AutomationProperties.Name="Add 15 minutes to this app's limit" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</Window>

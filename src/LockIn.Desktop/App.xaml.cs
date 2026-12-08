@@ -11,6 +11,7 @@ public partial class App : Application
 {
     private SessionStore? sessionStore;
     private TrayIcon? trayIcon;
+    private LimitNotificationWindow? limitNotificationWindow;
     private bool exitRequested;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -40,7 +41,7 @@ public partial class App : Application
         MainWindow = dashboard;
 
         trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, WindowsStartup.ForCurrentUser(), ExitFromTray);
-        dashboard.DailyLimitAlerts += trayIcon.ShowDailyLimitAlerts;
+        dashboard.DailyLimitAlerts += notifications => ShowLimitNotifications(dashboard, notifications);
         dashboard.Closing += HideDashboardOnClose;
         if (startInTray)
         {
@@ -50,6 +51,30 @@ public partial class App : Application
         {
             dashboard.Show();
         }
+    }
+
+    private void ShowLimitNotifications(MainWindow dashboard, IReadOnlyList<LimitNotification> notifications)
+    {
+        string[] trayMessages = notifications.Where(notification => !notification.CanExtend)
+            .OrderByDescending(notification => notification.Reached)
+            .Select(notification => notification.Message).ToArray();
+        if (trayMessages.Length > 0)
+        {
+            trayIcon?.ShowDailyLimitAlerts(trayMessages);
+        }
+
+        LimitNotification[] actionable = notifications.Where(notification => notification.CanExtend).ToArray();
+        if (actionable.Length == 0)
+        {
+            return;
+        }
+
+        if (limitNotificationWindow is null)
+        {
+            limitNotificationWindow = new(dashboard.ApplyQuickExtension);
+            limitNotificationWindow.Closed += (_, _) => limitNotificationWindow = null;
+        }
+        limitNotificationWindow.ShowAlerts(actionable);
     }
 
     private void HideDashboardOnClose(object? sender, CancelEventArgs e)

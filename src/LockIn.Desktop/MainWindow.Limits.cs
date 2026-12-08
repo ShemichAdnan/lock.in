@@ -11,7 +11,7 @@ namespace LockIn.Desktop;
 public partial class MainWindow
 {
     private DateOnly? displayedLimitDate;
-    internal event Action<IReadOnlyList<string>>? DailyLimitAlerts;
+    internal event Action<IReadOnlyList<LimitNotification>>? DailyLimitAlerts;
 
     private void CheckDailyLimitAlerts()
     {
@@ -21,7 +21,7 @@ public partial class MainWindow
         }
 
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        var messages = new List<string>();
+        var messages = new List<LimitNotification>();
         try
         {
             Dictionary<string, ApplicationLimit> limits = sessionStore.ReadApplicationLimits(today);
@@ -42,9 +42,9 @@ public partial class MainWindow
                 DailyLimitAlertLevel level = progress.AlertLevel;
                 if (sessionStore.RecordDailyLimitAlert(app.Name, today, level))
                 {
-                    messages.Add(level == DailyLimitAlertLevel.Reached
-                        ? $"{app.Name} reached its daily limit."
-                        : $"{app.Name} is close to its daily limit.");
+                    bool reached = level == DailyLimitAlertLevel.Reached;
+                    messages.Add(new(app.Name, today, limit.EffectiveMinutes, reached,
+                        reached && sessionStore.CanQuickExtendLimit(app.Name, today, limit)));
                 }
             }
         }
@@ -183,7 +183,8 @@ public partial class MainWindow
                 return;
             }
 
-            int added = extend ? Math.Min(15, SessionStore.MaximumDailyLimitMinutes - limit.EffectiveMinutes) : 0;
+            int added = extend ? Math.Min(SessionStore.QuickExtensionMinutes,
+                SessionStore.MaximumDailyLimitMinutes - limit.EffectiveMinutes) : 0;
             bool paused = extend ? limit.IsPaused : !limit.IsPaused;
             sessionStore.SetApplicationLimitOverride(row.Application, today, limit.ExtraMinutes + added, paused);
             if (RefreshLimits())
@@ -195,6 +196,29 @@ public partial class MainWindow
         catch (SqliteException)
         {
             LimitStatus.Text = "Could not change today's limit.";
+        }
+    }
+
+    internal string? ApplyQuickExtension(LimitNotification notification)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        try
+        {
+            if (notification.Day != today || IsExcludedFromTracking(notification.Application) ||
+                !sessionStore.TryQuickExtendLimit(notification.Application, today, notification.LimitMinutes))
+            {
+                return "This extension is no longer available.";
+            }
+
+            if (CanRefreshLimits)
+            {
+                RefreshLimits();
+            }
+            return null;
+        }
+        catch (SqliteException)
+        {
+            return "Could not save the extension. Try again.";
         }
     }
 
@@ -223,4 +247,10 @@ public partial class MainWindow
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         }
     }
+}
+
+internal sealed record LimitNotification(string Application, DateOnly Day, int LimitMinutes, bool Reached, bool CanExtend)
+{
+    public string Message => Reached ? $"{Application} reached its daily limit."
+        : $"{Application} is close to its daily limit.";
 }

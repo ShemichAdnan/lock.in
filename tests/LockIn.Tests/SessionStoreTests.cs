@@ -219,6 +219,53 @@ public sealed class SessionStoreTests : IDisposable
         Assert.True(reopened.RecordDailyLimitAlert("browser", day, DailyLimitAlertLevel.Warning));
     }
 
+    [Fact]
+    public void ChangingTheLimitRearmsBothAlertsButPausingAndSavingTheSameValueDoNot()
+    {
+        using var store = new SessionStore(databasePath);
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        store.SetApplicationLimit("editor", 60);
+        Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        store.SetApplicationLimit("editor", 60);
+        store.SetApplicationLimitOverride("editor", day, 0, isPaused: true);
+        store.SetApplicationLimitOverride("editor", day, 0, isPaused: false);
+        Assert.False(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+
+        store.SetApplicationLimitOverride("editor", day, 15, isPaused: false);
+        Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+        Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        store.SetApplicationLimit("editor", 80);
+        Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+        Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+    }
+
+    [Fact]
+    public void QuickExtensionCanBeUsedOncePerAppPerDayAndRearmsAlerts()
+    {
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        using (var store = new SessionStore(databasePath))
+        {
+            store.SetApplicationLimit("editor", 60);
+            Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+            Assert.False(store.TryQuickExtendLimit("editor", day, 60));
+            Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+            Assert.False(store.TryQuickExtendLimit("editor", day, 59));
+            Assert.True(store.TryQuickExtendLimit("EDITOR", day, 60));
+            Assert.Equal(75, store.ReadApplicationLimits(day)["editor"].EffectiveMinutes);
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        Assert.False(reopened.TryQuickExtendLimit("editor", day, 75));
+        reopened.SetApplicationLimit("editor", null);
+        reopened.SetApplicationLimit("editor", 60);
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        Assert.False(reopened.TryQuickExtendLimit("editor", day, 60));
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day.AddDays(1), DailyLimitAlertLevel.Reached));
+        Assert.True(reopened.TryQuickExtendLimit("editor", day.AddDays(1), 60));
+    }
+
     [Theory]
     [InlineData(60, 3299, "None")]
     [InlineData(60, 3300, "Warning")]
