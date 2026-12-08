@@ -1,18 +1,28 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using LockIn.Desktop.Storage;
+using LockIn.Desktop.Tracking;
 using Microsoft.Data.Sqlite;
 
 namespace LockIn.Desktop;
 
 public partial class MainWindow
 {
+    private DateOnly? displayedLimitDate;
+
     private bool RefreshLimits()
     {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        displayedLimitDate = today;
         try
         {
             Dictionary<string, int> limits = sessionStore.ReadApplicationLimits();
+            var usage = limits.Count == 0
+                ? new Dictionary<string, TimeSpan?>(StringComparer.OrdinalIgnoreCase)
+                : sessionStore.ReadUsage(today, today.AddDays(1), TimeZoneInfo.Local).Applications
+                    .ToDictionary(app => app.Name, app => app.Estimated, StringComparer.OrdinalIgnoreCase);
             LimitRow[] rows = ReadKnownApplications()
                 .Concat(limits.Keys)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -20,32 +30,40 @@ public partial class MainWindow
                 .Select(name => new LimitRow(name, limits.TryGetValue(name, out int minutes) ? minutes : null))
                 .ToArray();
 
-            if (LimitApplications.ItemsSource is IEnumerable<LimitRow> current && current.SequenceEqual(rows))
+            if (LimitApplications.ItemsSource is LimitRow[] current &&
+                current.Select(row => (row.Application, row.DailyMinutes))
+                    .SequenceEqual(rows.Select(row => (row.Application, row.DailyMinutes))))
             {
-                return true;
+                rows = current;
             }
-
-            var selection = LimitApplications.SelectedItem as LimitRow;
-            string draft = DailyLimitMinutes.Text;
-            LimitApplications.ItemsSource = rows;
-            if (selection is not null)
+            else
             {
-                LimitApplications.SelectedItem = rows.FirstOrDefault(row =>
-                    StringComparer.OrdinalIgnoreCase.Equals(row.Application, selection.Application));
-                if (LimitApplications.SelectedItem is not null)
+                var selection = LimitApplications.SelectedItem as LimitRow;
+                string draft = DailyLimitMinutes.Text;
+                LimitApplications.ItemsSource = rows;
+                if (selection is not null)
                 {
-                    DailyLimitMinutes.Text = draft;
+                    LimitApplications.SelectedItem = rows.FirstOrDefault(row =>
+                        StringComparer.OrdinalIgnoreCase.Equals(row.Application, selection.Application));
+                    if (LimitApplications.SelectedItem is not null)
+                    {
+                        DailyLimitMinutes.Text = draft;
+                    }
                 }
             }
-            if (rows.Length == 0)
+
+            foreach (LimitRow row in rows)
             {
-                LimitStatus.Text = "No tracked applications yet.";
+                row.UpdateProgress(row.DailyMinutes is int minutes
+                    ? new DailyLimitProgress(TimeSpan.FromMinutes(minutes), usage.GetValueOrDefault(row.Application) ?? TimeSpan.Zero)
+                    : null);
             }
+            LimitLoadStatus.Text = rows.Length == 0 ? "No tracked applications yet." : "";
             return true;
         }
         catch (SqliteException)
         {
-            LimitStatus.Text = "Could not load application limits.";
+            LimitLoadStatus.Text = "Could not refresh daily limits. Displayed values may be out of date.";
             return false;
         }
     }
@@ -94,5 +112,25 @@ public partial class MainWindow
         }
     }
 
-    private sealed record LimitRow(string Application, int? DailyMinutes);
+    private sealed class LimitRow(string application, int? dailyMinutes) : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public string Application { get; } = application;
+        public int? DailyMinutes { get; } = dailyMinutes;
+        public DailyLimitProgress? Progress { get; private set; }
+        public string UsedToday => Progress is DailyLimitProgress progress ? FormatDuration(progress.Used) : "—";
+        public string RemainingToday => Progress is DailyLimitProgress progress ? FormatDuration(progress.Remaining) : "—";
+        public Visibility ProgressVisibility => Progress.HasValue ? Visibility.Visible : Visibility.Collapsed;
+
+        public void UpdateProgress(DailyLimitProgress? progress)
+        {
+            if (Progress == progress)
+            {
+                return;
+            }
+            Progress = progress;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+    }
 }

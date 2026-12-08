@@ -123,6 +123,10 @@ public partial class MainWindow : Window
         {
             RenderUsage();
         }
+        else if (CanRefreshLimits && displayedLimitDate != DateOnly.FromDateTime(DateTime.Today))
+        {
+            RefreshLimits();
+        }
 
         if (windowsMonitor?.HasSessionNotifications != true)
         {

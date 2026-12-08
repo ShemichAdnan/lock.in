@@ -33,7 +33,7 @@ To stop recording new activity for an app, select it in **Categories**, check **
 
 In **Categories**, choose **Excluded from tracking** from **Filter by category or tracking status** to find excluded apps.
 
-In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minutes, and choose **Save limit**. Save an empty field to remove the limit. This version stores the limit for future usage checks and notifications.
+In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minutes, and choose **Save limit**. Save an empty field to remove the limit. Progress uses today's recorded **Estimated** time and refreshes after activity is saved. At local midnight, progress starts counting the new day with the same saved limit. Earlier records without an estimate do not contribute to limit usage.
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 

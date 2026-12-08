@@ -128,6 +128,41 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal(1440, store.ReadApplicationLimits()["editor"]);
     }
 
+    [Fact]
+    public void DailyLimitProgressUsesEstimatesFromTheCurrentLocalDay()
+    {
+        using var store = new SessionStore(databasePath);
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Test UTC+1", TimeSpan.FromHours(1), "Test UTC+1", "Test UTC+1");
+        var midnight = new DateTimeOffset(2026, 1, 10, 23, 0, 0, TimeSpan.Zero);
+        var previous = Session("editor", midnight.AddMinutes(-30), 1200);
+        var current = Session("Editor", midnight, 600) with
+        {
+            Metrics = new SessionMetrics(TimeSpan.FromMinutes(3), TimeSpan.Zero, TimeSpan.FromMinutes(2))
+        };
+        var legacy = Session("editor", midnight.AddMinutes(15), 600) with { Metrics = null };
+        store.Save([previous, current, legacy], Guid.NewGuid(), TimeSpan.Zero);
+
+        var day = new DateOnly(2026, 1, 11);
+        ApplicationUsage usage = Assert.Single(store.ReadUsage(day, day.AddDays(1), zone).Applications);
+        Assert.Equal(TimeSpan.FromMinutes(20), usage.Open);
+        var progress = new DailyLimitProgress(TimeSpan.FromMinutes(10), usage.Estimated.GetValueOrDefault());
+        Assert.Equal(TimeSpan.FromMinutes(2), progress.Used);
+        Assert.Equal(TimeSpan.FromMinutes(8), progress.Remaining);
+        Assert.Equal(20, progress.Percent);
+    }
+
+    [Theory]
+    [InlineData(0, 10, 0)]
+    [InlineData(10, 0, 100)]
+    [InlineData(15, 0, 100)]
+    public void DailyLimitProgressStaysWithinItsDisplayRange(int usedMinutes, int remainingMinutes, int percent)
+    {
+        var progress = new DailyLimitProgress(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(usedMinutes));
+
+        Assert.Equal(TimeSpan.FromMinutes(remainingMinutes), progress.Remaining);
+        Assert.Equal(percent, progress.Percent);
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);
