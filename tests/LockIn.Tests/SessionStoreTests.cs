@@ -98,6 +98,36 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Single(reopened.ReadRecent(10));
     }
 
+    [Fact]
+    public void DailyLimitPersistsAndCanBeUpdatedOrRemoved()
+    {
+        using (var store = new SessionStore(databasePath))
+        {
+            Assert.Empty(store.ReadApplicationLimits());
+            store.SetApplicationLimit("editor", 30);
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        Assert.Equal(30, reopened.ReadApplicationLimits()["EDITOR"]);
+        reopened.SetApplicationLimit("Editor", 60);
+        Assert.Equal(60, Assert.Single(reopened.ReadApplicationLimits()).Value);
+        reopened.SetApplicationLimit("editor", null);
+        Assert.Empty(reopened.ReadApplicationLimits());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1441)]
+    public void InvalidDailyLimitLeavesSavedValueIntact(int minutes)
+    {
+        using var store = new SessionStore(databasePath);
+        store.SetApplicationLimit("editor", 1440);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetApplicationLimit("editor", minutes));
+        Assert.Equal(1440, store.ReadApplicationLimits()["editor"]);
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);

@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
     private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected || MonthTab.IsSelected);
     private bool CanRefreshCategories => CanRefreshDashboard && CategoriesTab.IsSelected;
+    private bool CanRefreshLimits => CanRefreshDashboard && LimitsTab.IsSelected;
 
     internal MainWindow(SessionStore sessionStore)
     {
@@ -226,6 +227,10 @@ public partial class MainWindow : Window
             {
                 RefreshCategories();
             }
+            else if (CanRefreshLimits)
+            {
+                RefreshLimits();
+            }
             return true;
         }
         catch (SqliteException)
@@ -258,6 +263,10 @@ public partial class MainWindow : Window
         else if (CanRefreshCategories)
         {
             RefreshCategories();
+        }
+        else if (CanRefreshLimits)
+        {
+            RefreshLimits();
         }
         else if (CanRefreshLive)
         {
@@ -339,9 +348,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            CategoryApplicationRow[] applications = sessionStore.ReadTrackedApplications()
-                .Concat(openSessions.Select(session => session.ProcessName))
-                .Concat(pendingSessions.Select(session => session.ProcessName))
+            CategoryApplicationRow[] applications = ReadKnownApplications()
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .Select(name => new CategoryApplicationRow(name, applicationClassifications.GetValueOrDefault(name)))
@@ -362,6 +369,10 @@ public partial class MainWindow : Window
             CategoryResults.Text = "Could not load tracked applications.";
         }
     }
+
+    private IEnumerable<string> ReadKnownApplications() => sessionStore.ReadTrackedApplications()
+        .Concat(openSessions.Select(session => session.ProcessName))
+        .Concat(pendingSessions.Select(session => session.ProcessName));
 
     private void RefreshCategoryFilters()
     {

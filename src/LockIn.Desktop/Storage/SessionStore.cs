@@ -6,6 +6,8 @@ namespace LockIn.Desktop.Storage;
 
 internal sealed class SessionStore : IDisposable
 {
+    public const int MaximumDailyLimitMinutes = 24 * 60;
+
     private readonly FileStream writerLock;
     private readonly SqliteConnection connection;
 
@@ -42,6 +44,10 @@ internal sealed class SessionStore : IDisposable
                 CREATE TABLE IF NOT EXISTS ApplicationCategories (
                     ProcessKey TEXT PRIMARY KEY,
                     Category TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS ApplicationLimits (
+                    ProcessKey TEXT PRIMARY KEY,
+                    DailyMinutes INTEGER NOT NULL CHECK (DailyMinutes BETWEEN 1 AND 1440)
                 );
                 """;
             command.ExecuteNonQuery();
@@ -188,6 +194,43 @@ internal sealed class SessionStore : IDisposable
 
         command.ExecuteNonQuery();
         return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel, isExcluded);
+    }
+
+    public Dictionary<string, int> ReadApplicationLimits()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProcessKey, DailyMinutes FROM ApplicationLimits;";
+        using var reader = command.ExecuteReader();
+        var limits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+        {
+            limits.Add(reader.GetString(0), reader.GetInt32(1));
+        }
+        return limits;
+    }
+
+    public void SetApplicationLimit(string processName, int? dailyMinutes)
+    {
+        if (dailyMinutes is < 1 or > MaximumDailyLimitMinutes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(dailyMinutes));
+        }
+
+        using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+        if (dailyMinutes is int minutes)
+        {
+            command.CommandText = """
+                INSERT INTO ApplicationLimits (ProcessKey, DailyMinutes) VALUES ($process, $minutes)
+                ON CONFLICT (ProcessKey) DO UPDATE SET DailyMinutes = excluded.DailyMinutes;
+                """;
+            command.Parameters.AddWithValue("$minutes", minutes);
+        }
+        else
+        {
+            command.CommandText = "DELETE FROM ApplicationLimits WHERE ProcessKey = $process;";
+        }
+        command.ExecuteNonQuery();
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
