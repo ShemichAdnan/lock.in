@@ -35,6 +35,8 @@ In **Categories**, choose **Excluded from tracking** from **Filter by category o
 
 In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minutes, and choose **Save limit**. Save an empty field to remove the limit. Progress uses today's recorded **Estimated** time and refreshes after activity is saved. At local midnight, progress starts counting the new day with the same saved limit. Earlier records without an estimate do not contribute to limit usage.
 
+LOCK.IN sends a Windows notification when an app is close to its limit and when it reaches it, even with the dashboard hidden. The warning starts at five minutes remaining or 20% of the limit remaining, whichever is smaller. Each app can trigger each stage once per local day, including across restarts. Notifications are reminders and the app can stay open.
+
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
 Select **Start with Windows** in the tray menu to opt in to starting LOCK.IN in the notification area after signing in. The setting applies to the current Windows account. If you move the executable, toggle the option off and back on from its new location.
@@ -77,6 +79,8 @@ GitHub Actions builds the solution in Release mode and runs the same tests on Wi
 3. Show daily, weekly, and monthly usage, then add app categories and daily limits.
 
 ## Future ideas
+
+- Add a shared daily limit per category, based on the combined **Estimated** use of its apps. An app limit and a category limit can both apply, with the same recorded time contributing to each budget.
 
 - Consider an optional PIN for pausing or exiting on a shared computer. Review how to explain tracking to everyone who uses the device and what the Windows account permissions can enforce before designing the feature.
 

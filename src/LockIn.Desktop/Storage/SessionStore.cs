@@ -49,6 +49,12 @@ internal sealed class SessionStore : IDisposable
                     ProcessKey TEXT PRIMARY KEY,
                     DailyMinutes INTEGER NOT NULL CHECK (DailyMinutes BETWEEN 1 AND 1440)
                 );
+                CREATE TABLE IF NOT EXISTS ApplicationLimitAlerts (
+                    ProcessKey TEXT NOT NULL,
+                    LocalDay INTEGER NOT NULL,
+                    AlertLevel INTEGER NOT NULL,
+                    PRIMARY KEY (ProcessKey, LocalDay)
+                );
                 """;
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version;";
@@ -231,6 +237,25 @@ internal sealed class SessionStore : IDisposable
             command.CommandText = "DELETE FROM ApplicationLimits WHERE ProcessKey = $process;";
         }
         command.ExecuteNonQuery();
+    }
+
+    public bool RecordDailyLimitAlert(string processName, DateOnly day, DailyLimitAlertLevel level)
+    {
+        if (level == DailyLimitAlertLevel.None)
+        {
+            return false;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO ApplicationLimitAlerts (ProcessKey, LocalDay, AlertLevel) VALUES ($process, $day, $level)
+            ON CONFLICT (ProcessKey, LocalDay) DO UPDATE SET AlertLevel = excluded.AlertLevel
+            WHERE ApplicationLimitAlerts.AlertLevel < excluded.AlertLevel;
+            """;
+        command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
+        command.Parameters.AddWithValue("$day", day.DayNumber);
+        command.Parameters.AddWithValue("$level", (int)level);
+        return command.ExecuteNonQuery() > 0;
     }
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)

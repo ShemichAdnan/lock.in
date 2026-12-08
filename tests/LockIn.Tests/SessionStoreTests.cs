@@ -163,6 +163,40 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal(percent, progress.Percent);
     }
 
+    [Fact]
+    public void LimitAlertsAreRecordedOncePerLevelAndLocalDayAcrossReopens()
+    {
+        var day = new DateOnly(2026, 1, 11);
+        using (var store = new SessionStore(databasePath))
+        {
+            Assert.False(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.None));
+            Assert.True(store.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        Assert.False(reopened.RecordDailyLimitAlert("EDITOR", day, DailyLimitAlertLevel.Warning));
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        Assert.False(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Reached));
+        Assert.False(reopened.RecordDailyLimitAlert("editor", day, DailyLimitAlertLevel.Warning));
+        Assert.True(reopened.RecordDailyLimitAlert("editor", day.AddDays(1), DailyLimitAlertLevel.Reached));
+        Assert.False(reopened.RecordDailyLimitAlert("editor", day.AddDays(1), DailyLimitAlertLevel.Warning));
+        Assert.True(reopened.RecordDailyLimitAlert("browser", day, DailyLimitAlertLevel.Warning));
+    }
+
+    [Theory]
+    [InlineData(60, 3299, "None")]
+    [InlineData(60, 3300, "Warning")]
+    [InlineData(60, 3600, "Reached")]
+    [InlineData(60, 3700, "Reached")]
+    [InlineData(1, 47, "None")]
+    [InlineData(1, 48, "Warning")]
+    public void DailyLimitAlertUsesTheSmallerOfFiveMinutesAndOneFifthOfTheLimit(
+        int limitMinutes, int usedSeconds, string expected)
+    {
+        var progress = new DailyLimitProgress(TimeSpan.FromMinutes(limitMinutes), TimeSpan.FromSeconds(usedSeconds));
+        Assert.Equal(expected, progress.AlertLevel.ToString());
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);

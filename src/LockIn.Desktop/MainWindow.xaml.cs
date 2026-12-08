@@ -161,9 +161,9 @@ public partial class MainWindow : Window
             RenderLiveActivity();
         }
 
-        if (CheckpointIsDue())
+        if (CheckpointIsDue() && SaveCheckpoint(snapshot.Open))
         {
-            SaveCheckpoint(snapshot.Open);
+            CheckDailyLimitAlerts();
         }
     }
 

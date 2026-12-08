@@ -11,6 +11,53 @@ namespace LockIn.Desktop;
 public partial class MainWindow
 {
     private DateOnly? displayedLimitDate;
+    internal event Action<IReadOnlyList<string>>? DailyLimitAlerts;
+
+    private void CheckDailyLimitAlerts()
+    {
+        if (DailyLimitAlerts is not { } notify)
+        {
+            return;
+        }
+
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var messages = new List<string>();
+        try
+        {
+            Dictionary<string, int> limits = sessionStore.ReadApplicationLimits();
+            if (limits.Count == 0)
+            {
+                return;
+            }
+
+            PeriodUsage usage = sessionStore.ReadUsage(today, today.AddDays(1), TimeZoneInfo.Local);
+            foreach (ApplicationUsage app in usage.Applications)
+            {
+                if (!limits.TryGetValue(app.Name, out int minutes) || IsExcludedFromTracking(app.Name))
+                {
+                    continue;
+                }
+
+                var progress = new DailyLimitProgress(TimeSpan.FromMinutes(minutes), app.Estimated.GetValueOrDefault());
+                DailyLimitAlertLevel level = progress.AlertLevel;
+                if (sessionStore.RecordDailyLimitAlert(app.Name, today, level))
+                {
+                    messages.Add(level == DailyLimitAlertLevel.Reached
+                        ? $"{app.Name} reached its daily limit."
+                        : $"{app.Name} is close to its daily limit.");
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+            // The next successful activity save will retry any unrecorded alerts.
+        }
+
+        if (messages.Count > 0)
+        {
+            notify(messages);
+        }
+    }
 
     private bool RefreshLimits()
     {

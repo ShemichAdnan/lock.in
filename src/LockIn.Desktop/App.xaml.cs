@@ -40,6 +40,7 @@ public partial class App : Application
         MainWindow = dashboard;
 
         trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, WindowsStartup.ForCurrentUser(), ExitFromTray);
+        dashboard.DailyLimitAlerts += trayIcon.ShowDailyLimitAlerts;
         dashboard.Closing += HideDashboardOnClose;
         if (startInTray)
         {
