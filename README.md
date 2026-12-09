@@ -39,7 +39,9 @@ In **App Limits**, select a tracked app, enter a daily limit from 1 to 1440 minu
 
 LOCK.IN shows reminders when an app is close to its limit and when it reaches it, even with the dashboard hidden. The warning starts at five minutes remaining or 20% of the limit remaining, whichever is smaller. Each stage is sent once until the limit changes or a new local day begins. If today's usage already meets the new limit, the next check sends the reached reminder.
 
-When an app reaches its limit, a LOCK.IN desktop popup offers **+15 min** if the full extension fits within the daily maximum and the shortcut is still available. You can use this shortcut once per app per local day, including across restarts. Further reminders use the Windows notification area. Manual changes in **App Limits** remain available.
+When an app or category reaches its limit, a LOCK.IN desktop popup offers **+15 min** if the full extension fits within the daily maximum and the shortcut is still available. You can use this shortcut once per app or category per local day, including across restarts. Further reminders use the Windows notification area. Manual changes in **App Limits** remain available.
+
+In **App Limits**, check **Show category limits** to set a shared daily limit for a default or custom category. The budget adds up today's **Estimated** time for apps currently assigned to that category. For example, two games with 35 and 25 minutes of estimated use reach a 60-minute Gaming limit. The same time also contributes to any individual app limit. Reassigning an app moves its recorded usage to the new category. Category limits support the same reminders, pause and extension as app limits.
 
 Choose **Pause tracking** in the tray menu to save the current sessions and stop all counters. **Resume tracking** starts fresh sessions when Windows is awake and unlocked. A manual pause stays active through lock, sleep, and wake during the current run.
 
@@ -84,7 +86,6 @@ GitHub Actions builds the solution in Release mode and runs the same tests on Wi
 
 ## Future ideas
 
-- Add a shared daily limit per category, based on the combined **Estimated** use of its apps. An app limit and a category limit can both apply, with the same recorded time contributing to each budget.
 
 - Consider an optional PIN for pausing or exiting on a shared computer. Review how to explain tracking to everyone who uses the device and what the Windows account permissions can enforce before designing the feature.
 

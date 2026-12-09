@@ -75,7 +75,7 @@ internal sealed class TrayIcon : IDisposable
     public void ShowDailyLimitAlerts(IReadOnlyList<string> messages)
     {
         string text = messages.Count == 1 ? messages[0]
-            : $"{messages[0]} {messages.Count - 1} more app limit update(s). Open App Limits for details.";
+            : $"{messages[0]} {messages.Count - 1} more limit update(s). Open App Limits for details.";
         icon.ShowBalloonTip(5000, "LOCK.IN · App Limits", text, ToolTipIcon.Info);
     }
 

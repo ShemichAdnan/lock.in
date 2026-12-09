@@ -127,6 +127,47 @@ internal sealed class SessionStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
             }
+            if (version < 7)
+            {
+                command.CommandText = """
+                    CREATE TABLE CategoryLimits (
+                        CategoryKey TEXT PRIMARY KEY,
+                        CategoryName TEXT NOT NULL,
+                        DailyMinutes INTEGER NOT NULL CHECK (DailyMinutes BETWEEN 1 AND 1440),
+                        OverrideDay INTEGER,
+                        ExtraMinutes INTEGER NOT NULL DEFAULT 0,
+                        IsPaused INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE CategoryLimitAlerts (
+                        CategoryKey TEXT NOT NULL,
+                        LocalDay INTEGER NOT NULL,
+                        AlertLevel INTEGER NOT NULL,
+                        QuickExtensionUsed INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (CategoryKey, LocalDay)
+                    );
+                    CREATE TRIGGER ResetCategoryAlertsAfterBaseChange
+                    AFTER UPDATE OF DailyMinutes ON CategoryLimits
+                    WHEN OLD.DailyMinutes <> NEW.DailyMinutes
+                    BEGIN
+                        UPDATE CategoryLimitAlerts SET AlertLevel = 0 WHERE CategoryKey = NEW.CategoryKey;
+                    END;
+                    CREATE TRIGGER ResetCategoryAlertsAfterRemoval
+                    AFTER DELETE ON CategoryLimits
+                    BEGIN
+                        UPDATE CategoryLimitAlerts SET AlertLevel = 0 WHERE CategoryKey = OLD.CategoryKey;
+                    END;
+                    CREATE TRIGGER ResetCategoryAlertsAfterExtension
+                    AFTER UPDATE OF ExtraMinutes ON CategoryLimits
+                    WHEN MIN(1440, NEW.DailyMinutes + NEW.ExtraMinutes) <>
+                         MIN(1440, OLD.DailyMinutes + CASE WHEN OLD.OverrideDay = NEW.OverrideDay THEN OLD.ExtraMinutes ELSE 0 END)
+                    BEGIN
+                        UPDATE CategoryLimitAlerts SET AlertLevel = 0
+                        WHERE CategoryKey = NEW.CategoryKey AND LocalDay = NEW.OverrideDay;
+                    END;
+                    PRAGMA user_version = 7;
+                    """;
+                command.ExecuteNonQuery();
+            }
             transaction.Commit();
         }
         catch
@@ -239,14 +280,16 @@ internal sealed class SessionStore : IDisposable
         return new(category.Length == 0 ? null : category, productivityLabel.Length == 0 ? null : productivityLabel, isExcluded);
     }
 
-    public Dictionary<string, ApplicationLimit> ReadApplicationLimits(DateOnly day)
+    public Dictionary<string, ApplicationLimit> ReadApplicationLimits(DateOnly day, LimitScope scope = LimitScope.Application)
     {
+        var (table, _, key) = LimitTables(scope);
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT ProcessKey, DailyMinutes,
+        string nameColumn = scope == LimitScope.Category ? "CategoryName" : key;
+        command.CommandText = $"""
+            SELECT {nameColumn}, DailyMinutes,
                    CASE WHEN OverrideDay = $day THEN ExtraMinutes ELSE 0 END,
                    CASE WHEN OverrideDay = $day THEN IsPaused ELSE 0 END
-            FROM ApplicationLimits;
+            FROM {table};
             """;
         command.Parameters.AddWithValue("$day", day.DayNumber);
         using var reader = command.ExecuteReader();
@@ -258,25 +301,27 @@ internal sealed class SessionStore : IDisposable
         return limits;
     }
 
-    public void SetApplicationLimitOverride(string processName, DateOnly day, int extraMinutes, bool isPaused)
+    public void SetApplicationLimitOverride(string processName, DateOnly day, int extraMinutes, bool isPaused,
+        LimitScope scope = LimitScope.Application)
     {
         if (extraMinutes is < 0 or > MaximumDailyLimitMinutes)
         {
             throw new ArgumentOutOfRangeException(nameof(extraMinutes));
         }
 
-        WriteApplicationLimitOverride(processName, day, extraMinutes, isPaused);
+        WriteApplicationLimitOverride(processName, day, extraMinutes, isPaused, scope);
     }
 
     private void WriteApplicationLimitOverride(string processName, DateOnly day, int extraMinutes, bool isPaused,
-        SqliteTransaction? transaction = null)
+        LimitScope scope, SqliteTransaction? transaction = null)
     {
+        var (table, _, key) = LimitTables(scope);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            UPDATE ApplicationLimits
+        command.CommandText = $"""
+            UPDATE {table}
             SET OverrideDay = $day, ExtraMinutes = $extra, IsPaused = $paused
-            WHERE ProcessKey = $process;
+            WHERE {key} = $process;
             """;
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
         command.Parameters.AddWithValue("$day", day.DayNumber);
@@ -285,42 +330,52 @@ internal sealed class SessionStore : IDisposable
         command.ExecuteNonQuery();
     }
 
-    public void SetApplicationLimit(string processName, int? dailyMinutes)
+    public void SetApplicationLimit(string processName, int? dailyMinutes, LimitScope scope = LimitScope.Application)
     {
         if (dailyMinutes is < 1 or > MaximumDailyLimitMinutes)
         {
             throw new ArgumentOutOfRangeException(nameof(dailyMinutes));
         }
 
+        var (table, _, key) = LimitTables(scope);
         using var command = connection.CreateCommand();
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
         if (dailyMinutes is int minutes)
         {
-            command.CommandText = """
-                INSERT INTO ApplicationLimits (ProcessKey, DailyMinutes) VALUES ($process, $minutes)
-                ON CONFLICT (ProcessKey) DO UPDATE SET DailyMinutes = excluded.DailyMinutes;
+            command.CommandText = scope == LimitScope.Category ? """
+                INSERT INTO CategoryLimits (CategoryKey, CategoryName, DailyMinutes) VALUES ($process, $name, $minutes)
+                ON CONFLICT (CategoryKey) DO UPDATE SET DailyMinutes = excluded.DailyMinutes;
+                """ : $"""
+                INSERT INTO {table} ({key}, DailyMinutes) VALUES ($process, $minutes)
+                ON CONFLICT ({key}) DO UPDATE SET DailyMinutes = excluded.DailyMinutes;
                 """;
+            if (scope == LimitScope.Category)
+            {
+                command.Parameters.AddWithValue("$name", processName);
+            }
             command.Parameters.AddWithValue("$minutes", minutes);
         }
         else
         {
-            command.CommandText = "DELETE FROM ApplicationLimits WHERE ProcessKey = $process;";
+            command.CommandText = $"DELETE FROM {table} WHERE {key} = $process;";
         }
         command.ExecuteNonQuery();
     }
 
-    public bool RecordDailyLimitAlert(string processName, DateOnly day, DailyLimitAlertLevel level)
+    public bool RecordDailyLimitAlert(string processName, DateOnly day, DailyLimitAlertLevel level,
+        LimitScope scope = LimitScope.Application)
     {
         if (level == DailyLimitAlertLevel.None)
         {
             return false;
         }
 
+        var (_, table, key) = LimitTables(scope);
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO ApplicationLimitAlerts (ProcessKey, LocalDay, AlertLevel) VALUES ($process, $day, $level)
-            ON CONFLICT (ProcessKey, LocalDay) DO UPDATE SET AlertLevel = excluded.AlertLevel
-            WHERE ApplicationLimitAlerts.AlertLevel < excluded.AlertLevel;
+        command.CommandText = $"""
+            INSERT INTO {table} ({key}, LocalDay, AlertLevel) VALUES ($process, $day, $level)
+            ON CONFLICT ({key}, LocalDay) DO UPDATE SET AlertLevel = excluded.AlertLevel
+            WHERE {table}.AlertLevel < excluded.AlertLevel;
             """;
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
         command.Parameters.AddWithValue("$day", day.DayNumber);
@@ -328,17 +383,18 @@ internal sealed class SessionStore : IDisposable
         return command.ExecuteNonQuery() > 0;
     }
 
-    public bool CanQuickExtendLimit(string processName, DateOnly day, ApplicationLimit limit)
+    public bool CanQuickExtendLimit(string processName, DateOnly day, ApplicationLimit limit, LimitScope scope)
     {
         if (limit.IsPaused || limit.EffectiveMinutes > MaximumDailyLimitMinutes - QuickExtensionMinutes)
         {
             return false;
         }
 
+        var (_, table, key) = LimitTables(scope);
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT 1 FROM ApplicationLimitAlerts
-            WHERE ProcessKey = $process AND LocalDay = $day AND AlertLevel = $reached AND QuickExtensionUsed = 0;
+        command.CommandText = $"""
+            SELECT 1 FROM {table}
+            WHERE {key} = $process AND LocalDay = $day AND AlertLevel = $reached AND QuickExtensionUsed = 0;
             """;
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
         command.Parameters.AddWithValue("$day", day.DayNumber);
@@ -346,20 +402,22 @@ internal sealed class SessionStore : IDisposable
         return command.ExecuteScalar() is not null;
     }
 
-    public bool TryQuickExtendLimit(string processName, DateOnly day, int expectedMinutes)
+    public bool TryQuickExtendLimit(string processName, DateOnly day, int expectedMinutes,
+        LimitScope scope = LimitScope.Application)
     {
-        if (!ReadApplicationLimits(day).TryGetValue(processName, out ApplicationLimit limit) ||
-            limit.EffectiveMinutes != expectedMinutes || !CanQuickExtendLimit(processName, day, limit))
+        if (!ReadApplicationLimits(day, scope).TryGetValue(processName, out ApplicationLimit limit) ||
+            limit.EffectiveMinutes != expectedMinutes || !CanQuickExtendLimit(processName, day, limit, scope))
         {
             return false;
         }
 
+        var (_, table, key) = LimitTables(scope);
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            UPDATE ApplicationLimitAlerts SET QuickExtensionUsed = 1
-            WHERE ProcessKey = $process AND LocalDay = $day AND QuickExtensionUsed = 0;
+        command.CommandText = $"""
+            UPDATE {table} SET QuickExtensionUsed = 1
+            WHERE {key} = $process AND LocalDay = $day AND QuickExtensionUsed = 0;
             """;
         command.Parameters.AddWithValue("$process", processName.ToUpperInvariant());
         command.Parameters.AddWithValue("$day", day.DayNumber);
@@ -368,10 +426,14 @@ internal sealed class SessionStore : IDisposable
             return false;
         }
 
-        WriteApplicationLimitOverride(processName, day, limit.ExtraMinutes + QuickExtensionMinutes, false, transaction);
+        WriteApplicationLimitOverride(processName, day, limit.ExtraMinutes + QuickExtensionMinutes, false, scope, transaction);
         transaction.Commit();
         return true;
     }
+
+    private static (string Limits, string Alerts, string Key) LimitTables(LimitScope scope) => scope == LimitScope.Category
+        ? ("CategoryLimits", "CategoryLimitAlerts", "CategoryKey")
+        : ("ApplicationLimits", "ApplicationLimitAlerts", "ProcessKey");
 
     public PeriodUsage ReadUsage(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
     {
@@ -474,6 +536,7 @@ internal sealed class SessionStore : IDisposable
 internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
 internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
 internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel, bool IsExcluded);
+internal enum LimitScope { Application, Category }
 internal readonly record struct ApplicationLimit(int DailyMinutes, int ExtraMinutes, bool IsPaused)
 {
     public int EffectiveMinutes => Math.Min(SessionStore.MaximumDailyLimitMinutes, DailyMinutes + ExtraMinutes);

@@ -11,6 +11,7 @@ namespace LockIn.Desktop;
 public partial class MainWindow
 {
     private DateOnly? displayedLimitDate;
+    private LimitScope CurrentLimitScope => ShowCategoryLimits.IsChecked == true ? LimitScope.Category : LimitScope.Application;
     internal event Action<IReadOnlyList<LimitNotification>>? DailyLimitAlerts;
 
     private void CheckDailyLimitAlerts()
@@ -25,26 +26,28 @@ public partial class MainWindow
         try
         {
             Dictionary<string, ApplicationLimit> limits = sessionStore.ReadApplicationLimits(today);
-            if (limits.Count == 0)
+            Dictionary<string, ApplicationLimit> categoryLimits = sessionStore.ReadApplicationLimits(today, LimitScope.Category);
+            if (limits.Count == 0 && categoryLimits.Count == 0)
             {
                 return;
             }
 
             PeriodUsage usage = sessionStore.ReadUsage(today, today.AddDays(1), TimeZoneInfo.Local);
+            if (categoryLimits.Count > 0)
+            {
+                foreach (var (name, used) in GetCategoryUsage(usage.Applications, applicationClassifications))
+                {
+                    if (categoryLimits.TryGetValue(name, out ApplicationLimit limit))
+                    {
+                        AddLimitAlert(messages, LimitScope.Category, name, today, limit, used);
+                    }
+                }
+            }
             foreach (ApplicationUsage app in usage.Applications)
             {
-                if (!limits.TryGetValue(app.Name, out ApplicationLimit limit) || limit.IsPaused || IsExcludedFromTracking(app.Name))
+                if (limits.TryGetValue(app.Name, out ApplicationLimit limit) && !IsExcludedFromTracking(app.Name))
                 {
-                    continue;
-                }
-
-                var progress = new DailyLimitProgress(TimeSpan.FromMinutes(limit.EffectiveMinutes), app.Estimated.GetValueOrDefault());
-                DailyLimitAlertLevel level = progress.AlertLevel;
-                if (sessionStore.RecordDailyLimitAlert(app.Name, today, level))
-                {
-                    bool reached = level == DailyLimitAlertLevel.Reached;
-                    messages.Add(new(app.Name, today, limit.EffectiveMinutes, reached,
-                        reached && sessionStore.CanQuickExtendLimit(app.Name, today, limit)));
+                    AddLimitAlert(messages, LimitScope.Application, app.Name, today, limit, app.Estimated.GetValueOrDefault());
                 }
             }
         }
@@ -59,18 +62,59 @@ public partial class MainWindow
         }
     }
 
+    private void AddLimitAlert(List<LimitNotification> messages, LimitScope scope, string name, DateOnly day,
+        ApplicationLimit limit, TimeSpan used)
+    {
+        if (limit.IsPaused)
+        {
+            return;
+        }
+        var progress = new DailyLimitProgress(TimeSpan.FromMinutes(limit.EffectiveMinutes), used);
+        if (sessionStore.RecordDailyLimitAlert(name, day, progress.AlertLevel, scope))
+        {
+            bool reached = progress.AlertLevel == DailyLimitAlertLevel.Reached;
+            messages.Add(new(scope, name, day, limit.EffectiveMinutes, reached,
+                reached && sessionStore.CanQuickExtendLimit(name, day, limit, scope)));
+        }
+    }
+
+    internal static Dictionary<string, TimeSpan> GetCategoryUsage(IEnumerable<ApplicationUsage> applications,
+        IReadOnlyDictionary<string, ApplicationClassification> classifications)
+    {
+        var totals = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);
+        foreach (ApplicationUsage app in applications)
+        {
+            if (classifications.GetValueOrDefault(app.Name).Category is string category && app.Estimated is TimeSpan estimated)
+            {
+                totals[category] = totals.GetValueOrDefault(category) + estimated;
+            }
+        }
+        return totals;
+    }
+
+    private void LimitScopeChanged(object sender, RoutedEventArgs e)
+    {
+        LimitApplications.ItemsSource = null;
+        LimitNameColumn.Header = CurrentLimitScope == LimitScope.Category ? "Category" : "Application";
+        RefreshLimits();
+    }
+
     private bool RefreshLimits()
     {
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
         displayedLimitDate = today;
         try
         {
-            Dictionary<string, ApplicationLimit> limits = sessionStore.ReadApplicationLimits(today);
-            var usage = limits.Count == 0
-                ? new Dictionary<string, TimeSpan?>(StringComparer.OrdinalIgnoreCase)
-                : sessionStore.ReadUsage(today, today.AddDays(1), TimeZoneInfo.Local).Applications
-                    .ToDictionary(app => app.Name, app => app.Estimated, StringComparer.OrdinalIgnoreCase);
-            LimitRow[] rows = ReadKnownApplications()
+            LimitScope scope = CurrentLimitScope;
+            Dictionary<string, ApplicationLimit> limits = sessionStore.ReadApplicationLimits(today, scope);
+            IReadOnlyList<ApplicationUsage> applications = limits.Count == 0 ? []
+                : sessionStore.ReadUsage(today, today.AddDays(1), TimeZoneInfo.Local).Applications;
+            var usage = scope == LimitScope.Category ? GetCategoryUsage(applications, applicationClassifications)
+                : applications.ToDictionary(app => app.Name, app => app.Estimated.GetValueOrDefault(), StringComparer.OrdinalIgnoreCase);
+            IEnumerable<string> names = scope == LimitScope.Category
+                ? DefaultCategories.Concat(applicationClassifications.Values.Select(value => value.Category).OfType<string>())
+                : ReadKnownApplications();
+            LimitRow[] rows = names
                 .Concat(limits.Keys)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
@@ -78,8 +122,8 @@ public partial class MainWindow
                 .ToArray();
 
             if (LimitApplications.ItemsSource is LimitRow[] current &&
-                current.Select(row => (row.Application, row.Limit))
-                    .SequenceEqual(rows.Select(row => (row.Application, row.Limit))))
+                current.Select(row => (row.Name, row.Limit))
+                    .SequenceEqual(rows.Select(row => (row.Name, row.Limit))))
             {
                 rows = current;
             }
@@ -91,7 +135,7 @@ public partial class MainWindow
                 if (selection is not null)
                 {
                     LimitApplications.SelectedItem = rows.FirstOrDefault(row =>
-                        StringComparer.OrdinalIgnoreCase.Equals(row.Application, selection.Application));
+                        StringComparer.OrdinalIgnoreCase.Equals(row.Name, selection.Name));
                     if (LimitApplications.SelectedItem is not null)
                     {
                         DailyLimitMinutes.Text = draft;
@@ -102,7 +146,7 @@ public partial class MainWindow
             foreach (LimitRow row in rows)
             {
                 row.UpdateProgress(row.Limit is ApplicationLimit limit
-                    ? new DailyLimitProgress(TimeSpan.FromMinutes(limit.EffectiveMinutes), usage.GetValueOrDefault(row.Application) ?? TimeSpan.Zero)
+                    ? new DailyLimitProgress(TimeSpan.FromMinutes(limit.EffectiveMinutes), usage.GetValueOrDefault(row.Name))
                     : null);
             }
             LimitLoadStatus.Text = rows.Length == 0 ? "No tracked applications yet." : "";
@@ -150,7 +194,7 @@ public partial class MainWindow
 
         try
         {
-            sessionStore.SetApplicationLimit(row.Application, minutes);
+            sessionStore.SetApplicationLimit(row.Name, minutes, CurrentLimitScope);
             DailyLimitMinutes.Text = minutes?.ToString(CultureInfo.CurrentCulture) ?? "";
             if (RefreshLimits())
             {
@@ -177,7 +221,8 @@ public partial class MainWindow
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
         try
         {
-            if (!sessionStore.ReadApplicationLimits(today).TryGetValue(row.Application, out ApplicationLimit limit))
+            LimitScope scope = CurrentLimitScope;
+            if (!sessionStore.ReadApplicationLimits(today, scope).TryGetValue(row.Name, out ApplicationLimit limit))
             {
                 RefreshLimits();
                 return;
@@ -186,7 +231,7 @@ public partial class MainWindow
             int added = extend ? Math.Min(SessionStore.QuickExtensionMinutes,
                 SessionStore.MaximumDailyLimitMinutes - limit.EffectiveMinutes) : 0;
             bool paused = extend ? limit.IsPaused : !limit.IsPaused;
-            sessionStore.SetApplicationLimitOverride(row.Application, today, limit.ExtraMinutes + added, paused);
+            sessionStore.SetApplicationLimitOverride(row.Name, today, limit.ExtraMinutes + added, paused, scope);
             if (RefreshLimits())
             {
                 LimitStatus.Text = extend ? $"Added {added} minute(s) to today's limit."
@@ -204,8 +249,9 @@ public partial class MainWindow
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
         try
         {
-            if (notification.Day != today || IsExcludedFromTracking(notification.Application) ||
-                !sessionStore.TryQuickExtendLimit(notification.Application, today, notification.LimitMinutes))
+            if (notification.Day != today ||
+                (notification.Scope == LimitScope.Application && IsExcludedFromTracking(notification.Name)) ||
+                !sessionStore.TryQuickExtendLimit(notification.Name, today, notification.LimitMinutes, notification.Scope))
             {
                 return "This extension is no longer available.";
             }
@@ -222,11 +268,11 @@ public partial class MainWindow
         }
     }
 
-    private sealed class LimitRow(string application, ApplicationLimit? limit) : INotifyPropertyChanged
+    private sealed class LimitRow(string name, ApplicationLimit? limit) : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public string Application { get; } = application;
+        public string Name { get; } = name;
         public ApplicationLimit? Limit { get; } = limit;
         public int? DailyMinutes => Limit?.DailyMinutes;
         public string TodayLimit => Limit is not ApplicationLimit value ? "—"
@@ -249,8 +295,14 @@ public partial class MainWindow
     }
 }
 
-internal sealed record LimitNotification(string Application, DateOnly Day, int LimitMinutes, bool Reached, bool CanExtend)
+internal sealed record LimitNotification(LimitScope Scope, string Name, DateOnly Day, int LimitMinutes, bool Reached, bool CanExtend)
 {
-    public string Message => Reached ? $"{Application} reached its daily limit."
-        : $"{Application} is close to its daily limit.";
+    public string Message
+    {
+        get
+        {
+            string target = Scope == LimitScope.Category ? $"Category: {Name}" : Name;
+            return Reached ? $"{target} reached its daily limit." : $"{target} is close to its daily limit.";
+        }
+    }
 }

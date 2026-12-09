@@ -1,3 +1,4 @@
+using LockIn.Desktop;
 using LockIn.Desktop.Storage;
 using LockIn.Desktop.Tracking;
 using Microsoft.Data.Sqlite;
@@ -278,6 +279,59 @@ public sealed class SessionStoreTests : IDisposable
     {
         var progress = new DailyLimitProgress(TimeSpan.FromMinutes(limitMinutes), TimeSpan.FromSeconds(usedSeconds));
         Assert.Equal(expected, progress.AlertLevel.ToString());
+    }
+
+    [Fact]
+    public void CategoryBudgetCombinesEstimatedTimeForAppsUsingTheirCurrentCategory()
+    {
+        using var store = new SessionStore(databasePath);
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        store.Save([
+            Session("game1", Start, 2100),
+            Session("game2", Start.AddHours(1), 1500),
+            Session("editor", Start.AddHours(2), 300),
+            Session("game2", Start.AddDays(-1), 600),
+            Session("game1", Start.AddHours(3), 600) with { Metrics = null }
+        ], Guid.NewGuid(), TimeSpan.Zero);
+        store.SetApplicationClassification("game1", "Gaming", "", false);
+        store.SetApplicationClassification("game2", "gaming", "", false);
+        PeriodUsage usage = store.ReadUsage(day, day.AddDays(1), TimeZoneInfo.Utc);
+
+        var totals = MainWindow.GetCategoryUsage(usage.Applications, store.ReadApplicationClassifications());
+        Assert.Equal(TimeSpan.FromHours(1), Assert.Single(totals).Value);
+        Assert.Equal(DailyLimitAlertLevel.Reached, new DailyLimitProgress(TimeSpan.FromHours(1), totals["GAMING"]).AlertLevel);
+
+        store.SetApplicationClassification("game2", "Other", "", false);
+        totals = MainWindow.GetCategoryUsage(usage.Applications, store.ReadApplicationClassifications());
+        Assert.Equal(TimeSpan.FromMinutes(35), totals["Gaming"]);
+        Assert.Equal(TimeSpan.FromMinutes(25), totals["Other"]);
+    }
+
+    [Fact]
+    public void CategoryLimitsAndAlertsRemainIndependentFromAppsWithTheSameName()
+    {
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        using (var store = new SessionStore(databasePath))
+        {
+            store.SetApplicationLimit("Gaming", 30);
+            store.SetApplicationLimit("Gaming", 60, LimitScope.Category);
+            Assert.True(store.RecordDailyLimitAlert("Gaming", day, DailyLimitAlertLevel.Reached));
+            Assert.True(store.RecordDailyLimitAlert("gaming", day, DailyLimitAlertLevel.Reached, LimitScope.Category));
+            Assert.True(store.TryQuickExtendLimit("GAMING", day, 60, LimitScope.Category));
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        Assert.Equal(75, reopened.ReadApplicationLimits(day, LimitScope.Category)["gaming"].EffectiveMinutes);
+        Assert.True(reopened.RecordDailyLimitAlert("Gaming", day, DailyLimitAlertLevel.Warning, LimitScope.Category));
+        Assert.True(reopened.RecordDailyLimitAlert("Gaming", day, DailyLimitAlertLevel.Reached, LimitScope.Category));
+        Assert.False(reopened.TryQuickExtendLimit("Gaming", day, 75, LimitScope.Category));
+        Assert.True(reopened.TryQuickExtendLimit("gaming", day, 30));
+        reopened.SetApplicationLimitOverride("gaming", day, 15, true, LimitScope.Category);
+        Assert.True(reopened.ReadApplicationLimits(day, LimitScope.Category)["gaming"].IsPaused);
+        Assert.Equal(new ApplicationLimit(60, 0, false), reopened.ReadApplicationLimits(day.AddDays(1), LimitScope.Category)["gaming"]);
+        reopened.SetApplicationLimit("gaming", null, LimitScope.Category);
+        Assert.Empty(reopened.ReadApplicationLimits(day, LimitScope.Category));
+        Assert.Equal(45, reopened.ReadApplicationLimits(day)["gaming"].EffectiveMinutes);
     }
 
     public void Dispose()

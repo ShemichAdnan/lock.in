@@ -12,7 +12,7 @@
                         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,6" />
                         <Button Content="+15 min" Tag="{Binding}" Click="Extend"
                                 HorizontalAlignment="Left" Padding="10,3"
-                                AutomationProperties.Name="Add 15 minutes to this app's limit" />
+                                AutomationProperties.Name="Add 15 minutes to this limit" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

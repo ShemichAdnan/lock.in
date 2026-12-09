@@ -27,7 +27,7 @@ public partial class LimitNotificationWindow : Window
         foreach (LimitNotification alert in alerts)
         {
             LimitNotification? previous = notifications.FirstOrDefault(item =>
-                StringComparer.OrdinalIgnoreCase.Equals(item.Application, alert.Application));
+                item.Scope == alert.Scope && StringComparer.OrdinalIgnoreCase.Equals(item.Name, alert.Name));
             if (previous is not null)
             {
                 notifications.Remove(previous);
