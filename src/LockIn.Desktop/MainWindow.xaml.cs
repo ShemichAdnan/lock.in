@@ -119,6 +119,11 @@ public partial class MainWindow : Window
 
     private void RefreshApplications(object? sender, EventArgs e)
     {
+        if (focusTimer.State == FocusTimerState.Running)
+        {
+            RefreshFocusTimer();
+        }
+
         if (CanRefreshUsage && displayedUsageDate != DateOnly.FromDateTime(DateTime.Today))
         {
             RenderUsage();
@@ -271,6 +276,10 @@ public partial class MainWindow : Window
         else if (CanRefreshLimits)
         {
             RefreshLimits();
+        }
+        else if (FocusTab.IsSelected)
+        {
+            RefreshFocusTimer();
         }
         else if (CanRefreshLive)
         {

@@ -88,6 +88,49 @@ public sealed class ActivityTrackingTests
         Assert.Equal(TimeSpan.FromSeconds(3), after.Duration);
     }
 
+    [Fact]
+    public void FocusTimerCountsElapsedTimeAndCompletesAtZero()
+    {
+        var clock = new ManualClock(new(2026, 1, 10, 12, 0, 0, TimeSpan.Zero));
+        var timer = new FocusTimer(clock);
+        timer.Start(TimeSpan.FromMinutes(1));
+        clock.Advance(TimeSpan.FromSeconds(45));
+
+        Assert.Equal(TimeSpan.FromSeconds(15), timer.ReadRemaining());
+        Assert.Equal(FocusTimerState.Running, timer.State);
+
+        clock.Advance(TimeSpan.FromSeconds(20));
+        Assert.Equal(TimeSpan.Zero, timer.ReadRemaining());
+        Assert.Equal(FocusTimerState.Completed, timer.State);
+        Assert.False(timer.IsActive);
+    }
+
+    [Fact]
+    public void FocusTimerPreservesTimeLeftWhilePausedAndCanEndEarly()
+    {
+        var clock = new ManualClock(new(2026, 1, 10, 12, 0, 0, TimeSpan.Zero));
+        var timer = new FocusTimer(clock);
+        timer.Start(TimeSpan.FromMinutes(1));
+        clock.Advance(TimeSpan.FromSeconds(20));
+        timer.TogglePause();
+        clock.Advance(TimeSpan.FromMinutes(5));
+
+        Assert.Equal(FocusTimerState.Paused, timer.State);
+        Assert.Equal(TimeSpan.FromSeconds(40), timer.ReadRemaining());
+
+        timer.TogglePause();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal(TimeSpan.FromSeconds(30), timer.ReadRemaining());
+
+        timer.Stop();
+        Assert.Equal(FocusTimerState.Stopped, timer.State);
+        Assert.Equal(TimeSpan.Zero, timer.ReadRemaining());
+
+        timer.Start(TimeSpan.FromMinutes(2));
+        Assert.Equal(FocusTimerState.Running, timer.State);
+        Assert.Equal(TimeSpan.FromMinutes(2), timer.ReadRemaining());
+    }
+
     private static ActivitySignals Signals(string foreground, int idleSeconds = 0, bool playsVideo = false)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "editor", "browser" };

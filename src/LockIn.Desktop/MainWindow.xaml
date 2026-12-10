@@ -228,6 +228,24 @@
                     </StackPanel>
                 </Grid>
             </TabItem>
+            <TabItem x:Name="FocusTab" Header="Focus Mode">
+                <StackPanel Margin="16" HorizontalAlignment="Left">
+                    <Label Content="_Session length (minutes)" Target="{Binding ElementName=FocusMinutes}" />
+                    <TextBox x:Name="FocusMinutes" Text="25" Width="100" HorizontalAlignment="Left"
+                             AutomationProperties.Name="Focus session length in minutes" />
+                    <TextBlock x:Name="FocusCountdown" Text="00:00:00" FontSize="38" FontWeight="SemiBold"
+                               Margin="0,12,0,10" AutomationProperties.Name="Focus time remaining" />
+                    <WrapPanel>
+                        <Button x:Name="StartFocusButton" Content="_Start" Click="StartFocusSession"
+                                Padding="12,4" Margin="0,0,8,0" />
+                        <Button x:Name="PauseFocusButton" Content="Pause" Click="ToggleFocusPause"
+                                Padding="12,4" Margin="0,0,8,0" IsEnabled="False" />
+                        <Button x:Name="StopFocusButton" Content="_End session" Click="StopFocusSession"
+                                Padding="12,4" IsEnabled="False" />
+                    </WrapPanel>
+                    <TextBlock x:Name="FocusStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </TabItem>
         </TabControl>
         <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />
     </Grid>
