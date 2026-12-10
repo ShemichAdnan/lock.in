@@ -42,6 +42,7 @@ public partial class App : Application
 
         trayIcon = new(ShowDashboard, dashboard.ToggleManualPause, WindowsStartup.ForCurrentUser(), ExitFromTray);
         dashboard.DailyLimitAlerts += notifications => ShowLimitNotifications(dashboard, notifications);
+        dashboard.FocusReminder += trayIcon.ShowFocusReminder;
         dashboard.Closing += HideDashboardOnClose;
         if (startInTray)
         {

@@ -170,6 +170,7 @@ public partial class MainWindow : Window
         {
             CheckDailyLimitAlerts();
         }
+        CheckFocusReminder(applications);
     }
 
     private bool IsExcludedFromTracking(string name) => applicationClassifications.GetValueOrDefault(name).IsExcluded;
@@ -240,6 +241,10 @@ public partial class MainWindow : Window
             {
                 RefreshLimits();
             }
+            else if (CanRefreshDashboard && FocusTab.IsSelected)
+            {
+                RefreshFocusChoices();
+            }
             return true;
         }
         catch (SqliteException)
@@ -279,6 +284,7 @@ public partial class MainWindow : Window
         }
         else if (FocusTab.IsSelected)
         {
+            RefreshFocusChoices();
             RefreshFocusTimer();
         }
         else if (CanRefreshLive)

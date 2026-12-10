@@ -51,6 +51,8 @@ The default build includes the .NET Desktop Runtime and places `LockIn.Desktop.e
 
 LOCK.IN also saves and ends the current sessions when Windows locks or prepares to sleep. All counters pause until Windows is awake and unlocked. The next observation begins new sessions, so the locked or sleeping interval does not get added to the totals.
 
+In **Focus Mode**, choose a session length and a reminder mode before starting. **Remind me about selected apps** sends a tray reminder when you switch to a selected app. **Remind me outside selected apps or categories** sends a reminder when you switch to a tracked app outside your choices. You can allow whole categories and individual apps in the same session. **Timer only** runs the countdown on its own.
+
 ## Run locally
 
 On Windows 10 version 2004 or later with the .NET 10 SDK installed, run these commands from the repository root.

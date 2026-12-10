@@ -229,22 +229,55 @@
                 </Grid>
             </TabItem>
             <TabItem x:Name="FocusTab" Header="Focus Mode">
-                <StackPanel Margin="16" HorizontalAlignment="Left">
-                    <Label Content="_Session length (minutes)" Target="{Binding ElementName=FocusMinutes}" />
-                    <TextBox x:Name="FocusMinutes" Text="25" Width="100" HorizontalAlignment="Left"
-                             AutomationProperties.Name="Focus session length in minutes" />
-                    <TextBlock x:Name="FocusCountdown" Text="00:00:00" FontSize="38" FontWeight="SemiBold"
-                               Margin="0,12,0,10" AutomationProperties.Name="Focus time remaining" />
-                    <WrapPanel>
-                        <Button x:Name="StartFocusButton" Content="_Start" Click="StartFocusSession"
-                                Padding="12,4" Margin="0,0,8,0" />
-                        <Button x:Name="PauseFocusButton" Content="Pause" Click="ToggleFocusPause"
-                                Padding="12,4" Margin="0,0,8,0" IsEnabled="False" />
-                        <Button x:Name="StopFocusButton" Content="_End session" Click="StopFocusSession"
-                                Padding="12,4" IsEnabled="False" />
-                    </WrapPanel>
-                    <TextBlock x:Name="FocusStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
-                </StackPanel>
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel x:Name="FocusSetup">
+                        <Label Content="_Session length (minutes)" Target="{Binding ElementName=FocusMinutes}" />
+                        <TextBox x:Name="FocusMinutes" Text="25" Width="100" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Focus session length in minutes" />
+                        <Label Content="_Reminders" Target="{Binding ElementName=FocusReminderMode}" />
+                        <ComboBox x:Name="FocusReminderMode" SelectedIndex="0" MaxWidth="390" HorizontalAlignment="Left" MinWidth="340"
+                                  SelectionChanged="FocusReminderModeChanged" AutomationProperties.Name="Focus reminder mode">
+                            <ComboBoxItem Content="Timer only" />
+                            <ComboBoxItem x:Name="FocusDistractingMode" Content="Remind me about selected apps" />
+                            <ComboBoxItem x:Name="FocusAllowedMode" Content="Remind me outside selected apps or categories" />
+                        </ComboBox>
+                    </StackPanel>
+                    <Grid x:Name="FocusChoices" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Margin="0,0,12,0" LastChildFill="True">
+                            <Label x:Name="FocusApplicationLabel" DockPanel.Dock="Top" Content="Applications"
+                                   Target="{Binding ElementName=FocusApplications}" />
+                            <ListBox x:Name="FocusApplications" SelectionMode="Multiple" AutomationProperties.Name="Focus applications" />
+                        </DockPanel>
+                        <DockPanel x:Name="FocusCategoryChoices" Grid.Column="1" LastChildFill="True">
+                            <Label DockPanel.Dock="Top" Content="Allowed categories" Target="{Binding ElementName=FocusCategories}" />
+                            <ListBox x:Name="FocusCategories" SelectionMode="Multiple" AutomationProperties.Name="Allowed focus categories" />
+                        </DockPanel>
+                    </Grid>
+                    <StackPanel Grid.Row="2">
+                        <TextBlock x:Name="FocusChoicesStatus" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding Visibility, ElementName=FocusChoices}" />
+                        <TextBlock x:Name="FocusCountdown" Text="00:00:00" FontSize="38" FontWeight="SemiBold"
+                                   Margin="0,12,0,10" AutomationProperties.Name="Focus time remaining" />
+                        <WrapPanel>
+                            <Button x:Name="StartFocusButton" Content="_Start" Click="StartFocusSession"
+                                    Padding="12,4" Margin="0,0,8,0" />
+                            <Button x:Name="PauseFocusButton" Content="Pause" Click="ToggleFocusPause"
+                                    Padding="12,4" Margin="0,0,8,0" IsEnabled="False" />
+                            <Button x:Name="StopFocusButton" Content="_End session" Click="StopFocusSession"
+                                    Padding="12,4" IsEnabled="False" />
+                        </WrapPanel>
+                        <TextBlock x:Name="FocusStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
             </TabItem>
         </TabControl>
         <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />

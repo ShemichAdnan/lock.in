@@ -79,6 +79,9 @@ internal sealed class TrayIcon : IDisposable
         icon.ShowBalloonTip(5000, "LOCK.IN · App Limits", text, ToolTipIcon.Info);
     }
 
+    public void ShowFocusReminder(string message) =>
+        icon.ShowBalloonTip(5000, "LOCK.IN · Focus Mode", message, ToolTipIcon.Info);
+
     public void Dispose()
     {
         icon.Dispose();
