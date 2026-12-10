@@ -53,6 +53,8 @@ LOCK.IN also saves and ends the current sessions when Windows locks or prepares 
 
 In **Focus Mode**, choose a session length and a reminder mode before starting. **Remind me about selected apps** sends a tray reminder when you switch to a selected app. **Remind me outside selected apps or categories** sends a reminder when you switch to a tracked app outside your choices. You can allow whole categories and individual apps in the same session. **Timer only** runs the countdown on its own.
 
+**Focus History** shows the latest 50 sessions, their planned and elapsed time, and whether they were completed or ended early. The summary includes all saved sessions. Paused time is excluded from elapsed time. Sessions are saved when they finish, when you end them, or when you exit LOCK.IN normally.
+
 ## Run locally
 
 On Windows 10 version 2004 or later with the .NET 10 SDK installed, run these commands from the repository root.

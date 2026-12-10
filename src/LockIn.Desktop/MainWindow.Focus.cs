@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using LockIn.Desktop.Storage;
 using LockIn.Desktop.Tracking;
 using Microsoft.Data.Sqlite;
 
@@ -11,6 +12,8 @@ public partial class MainWindow
     private readonly FocusTimer focusTimer = new(new WindowsAwakeClock());
     private readonly string? lockInProcessName = Path.GetFileNameWithoutExtension(Environment.ProcessPath);
     private FocusReminderRules? focusReminders;
+    private readonly Queue<FocusSessionResult> pendingFocusSessions = new();
+    private long lastFocusSaveAttempt;
 
     internal event Action<string>? FocusReminder;
 
@@ -109,6 +112,10 @@ public partial class MainWindow
     private void RefreshFocusTimer()
     {
         TimeSpan remaining = focusTimer.ReadRemaining();
+        if (CollectFinishedFocusSession())
+        {
+            FlushFocusSessions();
+        }
         if (!CanRefreshDashboard || !FocusTab.IsSelected)
         {
             return;
@@ -129,7 +136,64 @@ public partial class MainWindow
             FocusTimerState.Stopped => "Focus session ended early.",
             _ => ""
         };
+        FocusSaveStatus.Text = pendingFocusSessions.Count > 0 ? "Could not save the session. LOCK.IN will retry." : "";
     }
+
+    private bool CollectFinishedFocusSession()
+    {
+        if (focusTimer.TakeResult() is FocusSessionResult result)
+        {
+            pendingFocusSessions.Enqueue(result);
+            return true;
+        }
+        return false;
+    }
+
+    private bool FlushFocusSessions()
+    {
+        lastFocusSaveAttempt = TimeProvider.System.GetTimestamp();
+        try
+        {
+            while (pendingFocusSessions.TryPeek(out FocusSessionResult? session))
+            {
+                sessionStore.SaveFocusSession(session);
+                pendingFocusSessions.Dequeue();
+            }
+        }
+        catch (SqliteException)
+        {
+            FocusSaveStatus.Text = "Could not save the session. LOCK.IN will retry.";
+            return false;
+        }
+
+        FocusSaveStatus.Text = "";
+        if (CanRefreshDashboard && FocusHistoryTab.IsSelected)
+        {
+            RefreshFocusHistory();
+        }
+        return true;
+    }
+
+    private void RefreshFocusHistory()
+    {
+        try
+        {
+            FocusHistory history = sessionStore.ReadFocusHistory(VisibleHistoryLimit);
+            FocusHistorySummary.Text = $"{history.Completed} of {history.Total} sessions completed";
+            FocusCompletedTime.Text = $"Time in completed sessions: {FormatDuration(history.CompletedTime)}";
+            FocusSessionHistory.ItemsSource = history.Sessions.Select(session => new FocusHistoryRow(
+                session.StartedAt.ToLocalTime().ToString("g"), FormatDuration(session.Planned),
+                FormatDuration(session.Elapsed), session.Completed ? "Completed" : "Ended early")).ToArray();
+            FocusHistoryStatus.Text = history.Total == 0 ? "No focus sessions yet."
+                : pendingFocusSessions.Count > 0 ? "Waiting to save a recent session." : "";
+        }
+        catch (SqliteException)
+        {
+            FocusHistoryStatus.Text = "Could not load focus session history.";
+        }
+    }
+
+    private sealed record FocusHistoryRow(string Started, string Planned, string Elapsed, string Outcome);
 
     private void CheckFocusReminder(OpenApplications applications)
     {

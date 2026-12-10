@@ -276,8 +276,28 @@
                                     Padding="12,4" IsEnabled="False" />
                         </WrapPanel>
                         <TextBlock x:Name="FocusStatus" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="FocusSaveStatus" Foreground="DarkRed" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
+            </TabItem>
+            <TabItem x:Name="FocusHistoryTab" Header="Focus History">
+                <DockPanel Margin="16">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock x:Name="FocusHistorySummary" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="FocusCompletedTime" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="FocusHistoryStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <DataGrid x:Name="FocusSessionHistory" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column"
+                              AutomationProperties.Name="Recent focus sessions">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="*" />
+                            <DataGridTextColumn Header="Planned" Binding="{Binding Planned}" Width="100" />
+                            <DataGridTextColumn Header="Elapsed" Binding="{Binding Elapsed}" Width="100" />
+                            <DataGridTextColumn Header="Outcome" Binding="{Binding Outcome}" Width="125" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </TabItem>
         </TabControl>
         <TextBlock x:Name="SavingStatus" Grid.Row="1" Foreground="DarkRed" TextWrapping="Wrap" />

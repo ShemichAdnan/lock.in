@@ -109,7 +109,11 @@ public partial class MainWindow : Window
         }
 
         pendingSessions.AddRange(sessionTracker.Finish());
-        if (!SaveCheckpoint([]))
+        focusTimer.Stop();
+        CollectFinishedFocusSession();
+        bool focusSaved = pendingFocusSessions.Count == 0 || FlushFocusSessions();
+        bool activitySaved = SaveCheckpoint([]);
+        if (!focusSaved || !activitySaved)
         {
             MessageBox.Show("The last recorded sessions could not be saved.",
                 "LOCK.IN", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -122,6 +126,10 @@ public partial class MainWindow : Window
         if (focusTimer.State == FocusTimerState.Running)
         {
             RefreshFocusTimer();
+        }
+        if (pendingFocusSessions.Count > 0 && TimeProvider.System.GetElapsedTime(lastFocusSaveAttempt) >= SaveInterval)
+        {
+            FlushFocusSessions();
         }
 
         if (CanRefreshUsage && displayedUsageDate != DateOnly.FromDateTime(DateTime.Today))
@@ -286,6 +294,10 @@ public partial class MainWindow : Window
         {
             RefreshFocusChoices();
             RefreshFocusTimer();
+        }
+        else if (FocusHistoryTab.IsSelected)
+        {
+            RefreshFocusHistory();
         }
         else if (CanRefreshLive)
         {

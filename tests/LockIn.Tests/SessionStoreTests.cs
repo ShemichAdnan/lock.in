@@ -334,6 +334,29 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal(45, reopened.ReadApplicationLimits(day)["gaming"].EffectiveMinutes);
     }
 
+    [Fact]
+    public void FocusHistoryPersistsWithoutDuplicatesAndSummarizesAllSavedSessions()
+    {
+        TimeSpan planned = TimeSpan.FromMinutes(25);
+        var completed = new FocusSessionResult(Guid.NewGuid(), Start, planned, planned, true);
+        var stopped = new FocusSessionResult(Guid.NewGuid(), Start.AddHours(1), planned, TimeSpan.FromMinutes(8), false);
+        using (var store = new SessionStore(databasePath))
+        {
+            Assert.Empty(store.ReadFocusHistory(50).Sessions);
+            store.SaveFocusSession(completed);
+            store.SaveFocusSession(completed);
+            store.SaveFocusSession(stopped);
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        FocusHistory history = reopened.ReadFocusHistory(1);
+        Assert.Equal(2, history.Total);
+        Assert.Equal(1, history.Completed);
+        Assert.Equal(planned, history.CompletedTime);
+        Assert.Equal(stopped, Assert.Single(history.Sessions));
+        Assert.Equal(completed, reopened.ReadFocusHistory(50).Sessions[1]);
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);

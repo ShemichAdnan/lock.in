@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LockIn.Desktop.Storage;
 
-internal sealed class SessionStore : IDisposable
+internal sealed partial class SessionStore : IDisposable
 {
     public const int MaximumDailyLimitMinutes = 24 * 60;
     public const int QuickExtensionMinutes = 15;
@@ -165,6 +165,21 @@ internal sealed class SessionStore : IDisposable
                         WHERE CategoryKey = NEW.CategoryKey AND LocalDay = NEW.OverrideDay;
                     END;
                     PRAGMA user_version = 7;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 8)
+            {
+                command.CommandText = """
+                    CREATE TABLE FocusSessions (
+                        Id TEXT PRIMARY KEY,
+                        StartedAtUtcTicks INTEGER NOT NULL,
+                        PlannedTicks INTEGER NOT NULL CHECK (PlannedTicks > 0),
+                        ElapsedTicks INTEGER NOT NULL CHECK (ElapsedTicks BETWEEN 0 AND PlannedTicks),
+                        Completed INTEGER NOT NULL CHECK (Completed IN (0, 1))
+                    );
+                    CREATE INDEX IX_FocusSessions_StartedAt ON FocusSessions (StartedAtUtcTicks);
+                    PRAGMA user_version = 8;
                     """;
                 command.ExecuteNonQuery();
             }

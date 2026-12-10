@@ -103,6 +103,11 @@ public sealed class ActivityTrackingTests
         Assert.Equal(TimeSpan.Zero, timer.ReadRemaining());
         Assert.Equal(FocusTimerState.Completed, timer.State);
         Assert.False(timer.IsActive);
+        FocusSessionResult completed = Assert.IsType<FocusSessionResult>(timer.TakeResult());
+        Assert.True(completed.Completed);
+        Assert.Equal(TimeSpan.FromMinutes(1), completed.Elapsed);
+        Assert.Equal(TimeSpan.FromMinutes(1), completed.Planned);
+        Assert.Null(timer.TakeResult());
     }
 
     [Fact]
@@ -125,6 +130,11 @@ public sealed class ActivityTrackingTests
         timer.Stop();
         Assert.Equal(FocusTimerState.Stopped, timer.State);
         Assert.Equal(TimeSpan.Zero, timer.ReadRemaining());
+        FocusSessionResult stopped = Assert.IsType<FocusSessionResult>(timer.TakeResult());
+        Assert.False(stopped.Completed);
+        Assert.Equal(TimeSpan.FromSeconds(30), stopped.Elapsed);
+        Assert.Equal(TimeSpan.FromMinutes(1), stopped.Planned);
+        Assert.Equal(new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero), stopped.StartedAt);
 
         timer.Start(TimeSpan.FromMinutes(2));
         Assert.Equal(FocusTimerState.Running, timer.State);
