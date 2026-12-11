@@ -23,6 +23,8 @@ The dashboard refreshes its tables only while visible and not minimized. Samplin
 
 The **Today**, **This Week**, and **This Month** tabs group saved open and estimated time by application. Reports use the local time zone, with weeks starting on Monday and months starting on the first calendar day. The selected report refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross a report boundary contribute their overlapping open time. Their estimated time is excluded when it cannot be assigned to the selected period.
 
+Each report compares the total recorded so far with the full previous calendar period. **Today** compares with yesterday, **This Week** with last week, and **This Month** with last month. The comparison shows a difference when both periods have recorded estimates.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.

@@ -316,6 +316,8 @@ public partial class MainWindow : Window
         var report = (UsageReport)tab.Content;
         DateOnly firstDay;
         DateOnly endExclusive;
+        DateOnly previousStart;
+        string previousLabel;
         string dateLabel;
         string period;
         if (tab == MonthTab)
@@ -324,6 +326,8 @@ public partial class MainWindow : Window
             endExclusive = firstDay.AddMonths(1);
             dateLabel = firstDay.ToString("Y");
             period = "this month";
+            previousStart = firstDay.AddMonths(-1);
+            previousLabel = previousStart.ToString("Y");
         }
         else if (tab == WeekTab)
         {
@@ -331,6 +335,8 @@ public partial class MainWindow : Window
             endExclusive = firstDay.AddDays(7);
             dateLabel = $"{firstDay:d} – {endExclusive.AddDays(-1):d}";
             period = "this week";
+            previousStart = firstDay.AddDays(-7);
+            previousLabel = $"{previousStart:d} to {firstDay.AddDays(-1):d}";
         }
         else
         {
@@ -338,11 +344,15 @@ public partial class MainWindow : Window
             endExclusive = date.AddDays(1);
             dateLabel = date.ToString("D");
             period = "today";
+            previousStart = firstDay.AddDays(-1);
+            previousLabel = previousStart.ToString("D");
         }
 
         try
         {
             PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
+            PeriodUsage previous = sessionStore.ReadUsage(previousStart, firstDay, TimeZoneInfo.Local);
+            string comparison = FormatUsageComparison(usage, previous, previousLabel);
             string total = $"Total estimated use {period}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
                 .Select(app =>
@@ -367,7 +377,7 @@ public partial class MainWindow : Window
                 .Select(group => new CategoryUsageRow(group.Category,
                     group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            report.Update(new UsageSummary(dateLabel, total, rows, categories, status), BuildCategoryFilters());
+            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison), BuildCategoryFilters());
         }
         catch (SqliteException)
         {
@@ -615,7 +625,7 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
-        IReadOnlyList<CategoryUsageRow> Categories, string Status);
+        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "");
     private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated);
     private sealed record CategoryUsageRow(string? Category, string Estimated);
     private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)

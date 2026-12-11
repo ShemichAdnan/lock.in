@@ -1,0 +1,34 @@
+using LockIn.Desktop;
+using LockIn.Desktop.Storage;
+
+namespace LockIn.Tests;
+
+public sealed class UsageComparisonTests
+{
+    [Theory]
+    [InlineData(90, 60, "00:00:30 more so far")]
+    [InlineData(30, 60, "00:00:30 less so far")]
+    [InlineData(60, 60, "Same recorded time so far")]
+    [InlineData(30, 0, "00:00:30 more so far")]
+    public void ComparesRecordedEstimatesIncludingZero(int current, int previous, string expected)
+    {
+        string comparison = MainWindow.FormatUsageComparison(Usage(current), Usage(previous), "Yesterday");
+
+        Assert.Equal($"Previous period (Yesterday) | {TimeSpan.FromSeconds(previous):hh\\:mm\\:ss} | {expected}", comparison);
+    }
+
+    [Fact]
+    public void DistinguishesMissingEstimatesFromZero()
+    {
+        Assert.Equal("Previous period (Yesterday) | No recorded estimate",
+            MainWindow.FormatUsageComparison(Usage(60), Usage(null), "Yesterday"));
+        Assert.Equal("Previous period (Yesterday) | 00:01:00",
+            MainWindow.FormatUsageComparison(Usage(null), Usage(60), "Yesterday"));
+    }
+
+    private static PeriodUsage Usage(int? seconds)
+    {
+        TimeSpan? estimate = seconds is int value ? TimeSpan.FromSeconds(value) : null;
+        return new([new("editor", TimeSpan.FromMinutes(2), estimate)], estimate.GetValueOrDefault(), estimate is null);
+    }
+}

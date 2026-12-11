@@ -1,9 +1,31 @@
 using System.ComponentModel;
+using LockIn.Desktop.Storage;
 
 namespace LockIn.Desktop;
 
 public partial class MainWindow
 {
+    internal static string FormatUsageComparison(PeriodUsage current, PeriodUsage previous, string previousDates)
+    {
+        string label = $"Previous period ({previousDates})";
+        if (!previous.Applications.Any(app => app.Estimated.HasValue))
+        {
+            return $"{label} | No recorded estimate";
+        }
+
+        string coverage = previous.HasIncompleteEstimates ? " (partial estimate)" : "";
+        string previousTotal = $"{label} | {FormatDuration(previous.Estimated)}{coverage}";
+        if (!current.Applications.Any(app => app.Estimated.HasValue))
+        {
+            return previousTotal;
+        }
+
+        TimeSpan difference = current.Estimated - previous.Estimated;
+        string change = difference == TimeSpan.Zero ? "Same recorded time so far"
+            : $"{FormatDuration(difference.Duration())} {(difference > TimeSpan.Zero ? "more" : "less")} so far";
+        return $"{previousTotal} | {change}";
+    }
+
     private sealed class UsageReport : INotifyPropertyChanged
     {
         private string search = "";
