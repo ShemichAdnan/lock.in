@@ -86,6 +86,8 @@ public sealed class ActivityTrackingTests
         Assert.Equal(midnight, after.StartedAt);
         Assert.Equal(TimeSpan.FromSeconds(2), before.Duration);
         Assert.Equal(TimeSpan.FromSeconds(3), after.Duration);
+        Assert.Equal(TimeSpan.FromSeconds(2), tracker.PendingHourlyUsage[(new DateOnly(2026, 1, 10), 23)]);
+        Assert.Equal(TimeSpan.FromSeconds(3), tracker.PendingHourlyUsage[(new DateOnly(2026, 1, 11), 0)]);
     }
 
     [Fact]

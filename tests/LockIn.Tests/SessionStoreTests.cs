@@ -357,6 +357,30 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal(completed, reopened.ReadFocusHistory(50).Sessions[1]);
     }
 
+    [Fact]
+    public void PeakHourCombinesCheckpointsAndMatchingHoursAcrossDays()
+    {
+        var day = new DateOnly(2026, 1, 10);
+        var run = Guid.NewGuid();
+        using var store = new SessionStore(databasePath);
+        Assert.Null(store.ReadPeakHour(day, day.AddDays(2)));
+
+        store.Save([], run, TimeSpan.Zero, new Dictionary<(DateOnly, int), TimeSpan>
+        {
+            [(day, 9)] = TimeSpan.FromMinutes(10),
+            [(day, 18)] = TimeSpan.FromMinutes(30)
+        });
+        store.Save([], run, TimeSpan.Zero, new Dictionary<(DateOnly, int), TimeSpan>
+        {
+            [(day, 9)] = TimeSpan.FromMinutes(5),
+            [(day.AddDays(1), 9)] = TimeSpan.FromMinutes(25),
+            [(day.AddDays(2), 6)] = TimeSpan.FromHours(1)
+        });
+
+        Assert.Equal((18, TimeSpan.FromMinutes(30)), store.ReadPeakHour(day, day.AddDays(1)));
+        Assert.Equal((9, TimeSpan.FromMinutes(40)), store.ReadPeakHour(day, day.AddDays(2)));
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);

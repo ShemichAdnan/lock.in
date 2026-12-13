@@ -17,6 +17,7 @@
                     <TextBlock Text="{Binding Summary.DateLabel}" FontSize="14" />
                     <TextBlock Text="{Binding Summary.TotalLabel}" FontSize="22" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding Summary.Comparison}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Summary.PeakHour}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <Grid Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

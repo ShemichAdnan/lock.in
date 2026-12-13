@@ -183,6 +183,15 @@ internal sealed partial class SessionStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
             }
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS HourlyUsage (
+                    LocalDay INTEGER NOT NULL,
+                    LocalHour INTEGER NOT NULL CHECK (LocalHour BETWEEN 0 AND 23),
+                    EstimatedTicks INTEGER NOT NULL,
+                    PRIMARY KEY (LocalDay, LocalHour)
+                );
+                """;
+            command.ExecuteNonQuery();
             transaction.Commit();
         }
         catch
@@ -495,7 +504,8 @@ internal sealed partial class SessionStore : IDisposable
         return new PeriodUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates);
     }
 
-    public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration)
+    public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration,
+        IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan>? hourlyUsage = null)
     {
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -538,6 +548,10 @@ internal sealed partial class SessionStore : IDisposable
         command.Parameters.AddWithValue("$id", runId.ToString("N"));
         command.Parameters.AddWithValue("$idle", idleDuration.Ticks);
         command.ExecuteNonQuery();
+        if (hourlyUsage is { Count: > 0 })
+        {
+            SaveHourlyUsage(command, hourlyUsage);
+        }
         transaction.Commit();
     }
 

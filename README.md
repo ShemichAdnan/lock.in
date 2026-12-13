@@ -25,6 +25,8 @@ The **Today**, **This Week**, and **This Month** tabs group saved open and estim
 
 Each report compares the total recorded so far with the full previous calendar period. **Today** compares with yesterday, **This Week** with last week, and **This Month** with last month. The comparison shows a difference when both periods have recorded estimates.
 
+**Most active hour** shows the local hour with the most recorded **Estimated** time. The weekly and monthly reports combine matching hours across days. Hourly totals start with this version. Each tracking sample is assigned to the local hour in which it began.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.

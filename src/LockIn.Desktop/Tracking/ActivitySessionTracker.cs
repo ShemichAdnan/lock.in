@@ -11,6 +11,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
     public Guid RunId { get; } = Guid.NewGuid();
     public TimeSpan IdleDuration { get; private set; }
     public TimeSpan EstimatedDuration { get; private set; }
+    public Dictionary<(DateOnly Day, int Hour), TimeSpan> PendingHourlyUsage { get; } = new();
 
     public ActivitySnapshot Observe(ActivitySignals signals)
     {
@@ -78,7 +79,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         {
             DateTimeOffset boundary = nextMidnight;
             TimeSpan beforeMidnight = TimeSpan.FromTicks(Math.Clamp((boundary - cursor).Ticks, 0, remaining.Ticks));
-            TrackInterval(signals, beforeMidnight, boundary);
+            TrackInterval(signals, beforeMidnight, cursor, boundary);
             completed.AddRange(openSessions.Values);
             openSessions.Clear();
 
@@ -93,7 +94,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
             nextMidnight = LocalDay.StartUtc(LocalDay.DateAt(boundary, clock.LocalTimeZone).AddDays(1), clock.LocalTimeZone);
         }
 
-        TrackInterval(signals, remaining, utcNow);
+        TrackInterval(signals, remaining, cursor, utcNow);
     }
 
     private void StartSessions(IEnumerable<string> processNames, DateTimeOffset startedAt)
@@ -107,10 +108,11 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         }
     }
 
-    private void TrackInterval(ActivitySignals signals, TimeSpan duration, DateTimeOffset endedAtUtc)
+    private void TrackInterval(ActivitySignals signals, TimeSpan duration, DateTimeOffset startedAtUtc, DateTimeOffset endedAtUtc)
     {
         ActivityEstimate estimate = ActivityEstimator.Estimate(signals, duration);
         IdleDuration += estimate.IdleDuration;
+        TimeSpan intervalEstimated = TimeSpan.Zero;
         foreach (string name in openSessions.Keys.ToArray())
         {
             ApplicationSession session = openSessions[name];
@@ -128,7 +130,14 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
                     ? endedAtUtc
                     : session.EndedAtUtc
             };
-            EstimatedDuration += estimated;
+            intervalEstimated += estimated;
+        }
+        EstimatedDuration += intervalEstimated;
+        if (intervalEstimated > TimeSpan.Zero)
+        {
+            DateTimeOffset localStart = TimeZoneInfo.ConvertTime(startedAtUtc, clock.LocalTimeZone);
+            var bucket = (DateOnly.FromDateTime(localStart.DateTime), localStart.Hour);
+            PendingHourlyUsage[bucket] = PendingHourlyUsage.GetValueOrDefault(bucket) + intervalEstimated;
         }
     }
 }
