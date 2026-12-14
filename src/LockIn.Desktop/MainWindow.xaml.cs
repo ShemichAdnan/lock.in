@@ -235,8 +235,9 @@ public partial class MainWindow : Window
         try
         {
             sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration,
-                sessionTracker.PendingHourlyUsage);
+                sessionTracker.PendingHourlyUsage, sessionTracker.PendingFocusSwitches);
             sessionTracker.PendingHourlyUsage.Clear();
+            sessionTracker.PendingFocusSwitches.Clear();
             pendingSessions.Clear();
             SetCheckpointStatus(needsRetry: false);
             if (CanRefreshUsage)
@@ -356,6 +357,10 @@ public partial class MainWindow : Window
             PeriodUsage previous = sessionStore.ReadUsage(previousStart, firstDay, TimeZoneInfo.Local);
             string comparison = FormatUsageComparison(usage, previous, previousLabel);
             var peak = sessionStore.ReadPeakHour(firstDay, endExclusive);
+            long? switches = sessionStore.ReadFocusSwitches(firstDay, endExclusive);
+            string switchSummary = switches is long count
+                ? $"App switches: {count:N0}"
+                : "App switches: No recorded data yet";
             string peakHour = peak is { } busiest
                 ? $"Most active hour: {busiest.Hour:00}:00–{(busiest.Hour + 1) % 24:00}:00 · {FormatDuration(busiest.Estimated)}"
                 : "Most active hour: No hourly data yet";
@@ -383,7 +388,8 @@ public partial class MainWindow : Window
                 .Select(group => new CategoryUsageRow(group.Category,
                     group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison, peakHour), BuildCategoryFilters());
+            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison, peakHour, switchSummary),
+                BuildCategoryFilters());
         }
         catch (SqliteException)
         {
@@ -631,7 +637,7 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
-        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "", string PeakHour = "");
+        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "", string PeakHour = "", string SwitchSummary = "");
     private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated);
     private sealed record CategoryUsageRow(string? Category, string Estimated);
     private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)

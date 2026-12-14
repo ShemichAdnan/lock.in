@@ -190,6 +190,10 @@ internal sealed partial class SessionStore : IDisposable
                     EstimatedTicks INTEGER NOT NULL,
                     PRIMARY KEY (LocalDay, LocalHour)
                 );
+                CREATE TABLE IF NOT EXISTS DailyFocusSwitches (
+                    LocalDay INTEGER PRIMARY KEY,
+                    SwitchCount INTEGER NOT NULL CHECK (SwitchCount >= 0)
+                );
                 """;
             command.ExecuteNonQuery();
             transaction.Commit();
@@ -505,7 +509,8 @@ internal sealed partial class SessionStore : IDisposable
     }
 
     public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration,
-        IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan>? hourlyUsage = null)
+        IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan>? hourlyUsage = null,
+        IReadOnlyDictionary<DateOnly, int>? focusSwitches = null)
     {
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -551,6 +556,10 @@ internal sealed partial class SessionStore : IDisposable
         if (hourlyUsage is { Count: > 0 })
         {
             SaveHourlyUsage(command, hourlyUsage);
+        }
+        if (focusSwitches is { Count: > 0 })
+        {
+            SaveFocusSwitches(command, focusSwitches);
         }
         transaction.Commit();
     }

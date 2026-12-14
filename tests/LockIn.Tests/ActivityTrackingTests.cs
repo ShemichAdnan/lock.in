@@ -143,6 +143,25 @@ public sealed class ActivityTrackingTests
         Assert.Equal(TimeSpan.FromMinutes(2), timer.ReadRemaining());
     }
 
+    [Fact]
+    public void AppSwitchesCountOnlyChangesBetweenTrackedAppsAndUseTheDestinationDay()
+    {
+        var day = new DateOnly(2026, 1, 10);
+        var clock = new ManualClock(new(2026, 1, 10, 23, 59, 58, TimeSpan.Zero));
+        var tracker = new ActivitySessionTracker(clock);
+        tracker.Observe(Signals("editor"));
+        tracker.Observe(Signals("EDITOR"));
+        Assert.Equal(0, tracker.PendingFocusSwitches[day]);
+
+        clock.Advance(TimeSpan.FromSeconds(3));
+        tracker.Observe(Signals("browser"));
+        tracker.Observe(Signals("untracked"));
+        tracker.Observe(Signals("editor"));
+        tracker.Finish();
+        tracker.Observe(Signals("browser"));
+        Assert.Equal(1, tracker.PendingFocusSwitches[day.AddDays(1)]);
+    }
+
     private static ActivitySignals Signals(string foreground, int idleSeconds = 0, bool playsVideo = false)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "editor", "browser" };

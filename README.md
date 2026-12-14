@@ -27,6 +27,8 @@ Each report compares the total recorded so far with the full previous calendar p
 
 **Most active hour** shows the local hour with the most recorded **Estimated** time. The weekly and monthly reports combine matching hours across days. Hourly totals start with this version. Each tracking sample is assigned to the local hour in which it began.
 
+**App switches** counts changes between different tracked apps in consecutive foreground samples. The count starts with this version and belongs to the local day of the new foreground sample.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.

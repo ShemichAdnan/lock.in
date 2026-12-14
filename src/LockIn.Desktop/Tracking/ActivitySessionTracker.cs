@@ -12,6 +12,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
     public TimeSpan IdleDuration { get; private set; }
     public TimeSpan EstimatedDuration { get; private set; }
     public Dictionary<(DateOnly Day, int Hour), TimeSpan> PendingHourlyUsage { get; } = new();
+    public Dictionary<DateOnly, int> PendingFocusSwitches { get; } = new();
 
     public ActivitySnapshot Observe(ActivitySignals signals)
     {
@@ -19,6 +20,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         DateTimeOffset utcNow = clock.GetUtcNow();
         var completed = new List<ApplicationSession>();
         TrackUntil(now, utcNow, completed);
+        CountFocusSwitch(signals.Applications, utcNow);
 
         IReadOnlySet<string> openProcessNames = signals.Applications.ProcessNames;
         foreach (string name in openSessions.Keys.Where(name => !openProcessNames.Contains(name)).ToArray())
@@ -38,6 +40,29 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         previous = signals;
         return new(openSessions.Values.ToArray(), completed);
     }
+
+    private void CountFocusSwitch(OpenApplications current, DateTimeOffset utcNow)
+    {
+        string? foreground = TrackedForeground(current);
+        if (foreground is null)
+        {
+            return;
+        }
+
+        DateOnly day = LocalDay.DateAt(utcNow, clock.LocalTimeZone);
+        string? lastForeground = previous is { } last ? TrackedForeground(last.Applications) : null;
+        if (lastForeground is not null && !StringComparer.OrdinalIgnoreCase.Equals(lastForeground, foreground))
+        {
+            PendingFocusSwitches[day] = PendingFocusSwitches.GetValueOrDefault(day) + 1;
+        }
+        else if (lastForeground is null || day != LocalDay.DateAt(previousUtc, clock.LocalTimeZone))
+        {
+            PendingFocusSwitches.TryAdd(day, 0);
+        }
+    }
+
+    private static string? TrackedForeground(OpenApplications applications) =>
+        applications.ForegroundProcessName is string name && applications.ProcessNames.Contains(name) ? name : null;
 
     public IReadOnlyList<ApplicationSession> Finish()
     {

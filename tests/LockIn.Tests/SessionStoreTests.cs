@@ -381,6 +381,30 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Equal((9, TimeSpan.FromMinutes(40)), store.ReadPeakHour(day, day.AddDays(2)));
     }
 
+    [Fact]
+    public void FocusSwitchReportSumsCheckpointsAndDistinguishesMissingDataFromZero()
+    {
+        var day = new DateOnly(2026, 1, 10);
+        var run = Guid.NewGuid();
+        using var store = new SessionStore(databasePath);
+        Assert.Null(store.ReadFocusSwitches(day, day.AddDays(1)));
+
+        store.Save([], run, TimeSpan.Zero, focusSwitches: new Dictionary<DateOnly, int>
+        {
+            [day] = 0,
+            [day.AddDays(1)] = 5
+        });
+        store.Save([], run, TimeSpan.Zero, focusSwitches: new Dictionary<DateOnly, int>
+        {
+            [day.AddDays(1)] = 3,
+            [day.AddDays(2)] = 2
+        });
+
+        Assert.Equal(0L, store.ReadFocusSwitches(day, day.AddDays(1)));
+        Assert.Equal(8L, store.ReadFocusSwitches(day, day.AddDays(2)));
+        Assert.Equal(10L, store.ReadFocusSwitches(day, day.AddDays(3)));
+    }
+
     public void Dispose()
     {
         File.Delete(databasePath);
