@@ -53,6 +53,8 @@ public partial class MainWindow : Window
         TodayTab.Content = new UsageReport();
         WeekTab.Content = new UsageReport();
         MonthTab.Content = new UsageReport();
+        TimelineDate.SelectedDate = DateTime.Today;
+        TimelineDate.DisplayDateEnd = DateTime.Today;
         categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
         CategoryApplications.ItemsSource = categoryView;
         CategoryName.ItemsSource = DefaultCategories;
@@ -235,9 +237,10 @@ public partial class MainWindow : Window
         try
         {
             sessionStore.Save(pendingSessions.Concat(openSessions), sessionTracker.RunId, sessionTracker.IdleDuration,
-                sessionTracker.PendingHourlyUsage, sessionTracker.PendingFocusSwitches);
+                sessionTracker.PendingHourlyUsage, sessionTracker.PendingFocusSwitches, sessionTracker.PendingSegments.Values);
             sessionTracker.PendingHourlyUsage.Clear();
             sessionTracker.PendingFocusSwitches.Clear();
+            sessionTracker.PendingSegments.Clear();
             pendingSessions.Clear();
             SetCheckpointStatus(needsRetry: false);
             if (CanRefreshUsage)
@@ -255,6 +258,10 @@ public partial class MainWindow : Window
             else if (CanRefreshDashboard && FocusTab.IsSelected)
             {
                 RefreshFocusChoices();
+            }
+            else if (CanRefreshDashboard && TimelineTab.IsSelected && SelectedTimelineDate == DateOnly.FromDateTime(DateTime.Today))
+            {
+                RefreshTimeline();
             }
             return true;
         }
@@ -301,6 +308,11 @@ public partial class MainWindow : Window
         else if (FocusHistoryTab.IsSelected)
         {
             RefreshFocusHistory();
+        }
+        else if (TimelineTab.IsSelected)
+        {
+            TimelineDate.DisplayDateEnd = DateTime.Today;
+            RefreshTimeline();
         }
         else if (CanRefreshLive)
         {

@@ -194,6 +194,14 @@ internal sealed partial class SessionStore : IDisposable
                     LocalDay INTEGER PRIMARY KEY,
                     SwitchCount INTEGER NOT NULL CHECK (SwitchCount >= 0)
                 );
+                CREATE TABLE IF NOT EXISTS ActivitySegments (
+                    Id TEXT PRIMARY KEY,
+                    ProcessName TEXT NOT NULL,
+                    StartedAtUtcTicks INTEGER NOT NULL,
+                    EndedAtUtcTicks INTEGER NOT NULL CHECK (EndedAtUtcTicks >= StartedAtUtcTicks)
+                );
+                CREATE INDEX IF NOT EXISTS IX_ActivitySegments_StartedAt
+                    ON ActivitySegments (StartedAtUtcTicks);
                 """;
             command.ExecuteNonQuery();
             transaction.Commit();
@@ -518,7 +526,8 @@ internal sealed partial class SessionStore : IDisposable
 
     public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration,
         IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan>? hourlyUsage = null,
-        IReadOnlyDictionary<DateOnly, int>? focusSwitches = null)
+        IReadOnlyDictionary<DateOnly, int>? focusSwitches = null,
+        IReadOnlyCollection<ActivitySegment>? segments = null)
     {
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -568,6 +577,10 @@ internal sealed partial class SessionStore : IDisposable
         if (focusSwitches is { Count: > 0 })
         {
             SaveFocusSwitches(command, focusSwitches);
+        }
+        if (segments is { Count: > 0 })
+        {
+            SaveSegments(command, segments);
         }
         transaction.Commit();
     }

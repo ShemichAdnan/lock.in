@@ -7,12 +7,14 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
     private long previousTimestamp;
     private DateTimeOffset previousUtc;
     private DateTimeOffset nextMidnight;
+    private ActivitySegment? currentSegment;
 
     public Guid RunId { get; } = Guid.NewGuid();
     public TimeSpan IdleDuration { get; private set; }
     public TimeSpan EstimatedDuration { get; private set; }
     public Dictionary<(DateOnly Day, int Hour), TimeSpan> PendingHourlyUsage { get; } = new();
     public Dictionary<DateOnly, int> PendingFocusSwitches { get; } = new();
+    public Dictionary<Guid, ActivitySegment> PendingSegments { get; } = new();
 
     public ActivitySnapshot Observe(ActivitySignals signals)
     {
@@ -69,6 +71,7 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
         var completed = new List<ApplicationSession>();
         TrackUntil(clock.GetTimestamp(), clock.GetUtcNow(), completed);
         previous = null;
+        currentSegment = null;
         completed.AddRange(openSessions.Values);
         openSessions.Clear();
         return completed;
@@ -164,12 +167,53 @@ internal sealed class ActivitySessionTracker(TimeProvider clock)
             var bucket = (DateOnly.FromDateTime(localStart.DateTime), localStart.Hour);
             PendingHourlyUsage[bucket] = PendingHourlyUsage.GetValueOrDefault(bucket) + intervalEstimated;
         }
+        RecordSegment(estimate, duration, startedAtUtc, endedAtUtc);
+    }
+
+    private void RecordSegment(ActivityEstimate estimate, TimeSpan duration, DateTimeOffset startedAtUtc, DateTimeOffset endedAtUtc)
+    {
+        if (duration <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        (string? name, TimeSpan credited) = estimate.PlaybackDuration > estimate.ForegroundDuration
+            ? (estimate.PlaybackName, estimate.PlaybackDuration)
+            : (estimate.ForegroundName, estimate.ForegroundDuration);
+        if (name is null || credited <= TimeSpan.Zero)
+        {
+            currentSegment = null;
+            return;
+        }
+
+        DateTimeOffset end = credited >= duration ? endedAtUtc : startedAtUtc + credited;
+        if (currentSegment is { } segment && segment.EndedAt == startedAtUtc &&
+            StringComparer.OrdinalIgnoreCase.Equals(segment.ProcessName, name) &&
+            LocalDay.DateAt(segment.StartedAt, clock.LocalTimeZone) == LocalDay.DateAt(startedAtUtc, clock.LocalTimeZone))
+        {
+            currentSegment = segment with { EndedAt = end };
+        }
+        else
+        {
+            currentSegment = new(Guid.NewGuid(), name, startedAtUtc, end);
+        }
+
+        PendingSegments[currentSegment.Id] = currentSegment;
+        if (end < endedAtUtc)
+        {
+            currentSegment = null;
+        }
     }
 }
 
 internal readonly record struct SessionMetrics(TimeSpan Foreground, TimeSpan Media, TimeSpan Estimated);
 internal sealed record ApplicationSession(Guid Id, string ProcessName, DateTimeOffset StartedAt,
     TimeSpan Duration, SessionMetrics? Metrics, DateTimeOffset? EndedAtUtc = null);
+
+internal sealed record ActivitySegment(Guid Id, string ProcessName, DateTimeOffset StartedAt, DateTimeOffset EndedAt)
+{
+    public TimeSpan Duration => EndedAt - StartedAt;
+}
 
 internal sealed record ActivitySnapshot(
     IReadOnlyList<ApplicationSession> Open,

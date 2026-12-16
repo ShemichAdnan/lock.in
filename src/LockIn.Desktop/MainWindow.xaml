@@ -124,6 +124,33 @@
             <TabItem x:Name="TodayTab" Header="Today" ContentTemplate="{StaticResource UsageSummary}" />
             <TabItem x:Name="WeekTab" Header="This Week" ContentTemplate="{StaticResource UsageSummary}" />
             <TabItem x:Name="MonthTab" Header="This Month" ContentTemplate="{StaticResource UsageSummary}" />
+            <TabItem x:Name="TimelineTab" Header="Timeline">
+                <DockPanel Margin="16">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <Label Content="_Day" Target="{Binding ElementName=TimelineDate}" VerticalAlignment="Center" />
+                            <DatePicker x:Name="TimelineDate" Width="150" Margin="0,0,16,0"
+                                        SelectedDateChanged="TimelineOptionsChanged"
+                                        AutomationProperties.Name="Timeline day" />
+                            <CheckBox x:Name="TimelineHideShort" Content="_Hide entries shorter than 1 minute" IsChecked="True"
+                                      VerticalAlignment="Center" Checked="TimelineOptionsChanged" Unchecked="TimelineOptionsChanged" />
+                        </WrapPanel>
+                        <TextBlock x:Name="TimelineSummary" Margin="0,8,0,0" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock x:Name="TimelineStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <DataGrid x:Name="TimelineEntries" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column"
+                              AutomationProperties.Name="Activity timeline">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Start" Binding="{Binding Start}" Width="90" />
+                            <DataGridTextColumn Header="End" Binding="{Binding End}" Width="90" />
+                            <DataGridTextColumn Header="Application" Binding="{Binding Application}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category, TargetNullValue=Uncategorized}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="100" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
             <TabItem x:Name="CategoriesTab" Header="Categories">
                 <Grid Margin="16">
                     <Grid.RowDefinitions>

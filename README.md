@@ -31,6 +31,8 @@ Each report compares the total recorded so far with the full previous calendar p
 
 **Average session** divides the open time of sessions that started and ended within the period by their number. The **Avg. session** column shows the same average for each application. A session ends when the app's last window closes, at local midnight, or when tracking pauses for lock, sleep, or a manual pause. A session still in progress counts with its time so far. Older sessions that cross a report boundary are left out of the average.
 
+The **Timeline** tab lists when each application received **Estimated** time on the selected day, with start, end, category, and duration. A new entry starts when the credited app changes, after time without credited use, or at local midnight. Entries shorter than one minute are hidden by default, while the summary still counts them. The timeline starts with this version and is saved with the other activity about every five seconds.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.

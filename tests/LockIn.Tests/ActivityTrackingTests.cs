@@ -162,6 +162,32 @@ public sealed class ActivityTrackingTests
         Assert.Equal(1, tracker.PendingFocusSwitches[day.AddDays(1)]);
     }
 
+    [Fact]
+    public void TimelineJoinsContinuousUseAndStartsNewEntriesOnSwitchIdleAndMidnight()
+    {
+        var start = new DateTimeOffset(2026, 1, 10, 23, 59, 50, TimeSpan.Zero);
+        var clock = new ManualClock(start);
+        var tracker = new ActivitySessionTracker(clock);
+        tracker.Observe(Signals("editor"));
+        clock.Advance(TimeSpan.FromSeconds(2));
+        tracker.Observe(Signals("editor"));
+        clock.Advance(TimeSpan.FromSeconds(3));
+        tracker.Observe(Signals("browser"));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        tracker.Observe(Signals("browser", idleSeconds: 130));
+        clock.Advance(TimeSpan.FromSeconds(2));
+        tracker.Observe(Signals("browser"));
+        clock.Advance(TimeSpan.FromSeconds(4));
+        tracker.Observe(Signals("browser"));
+
+        ActivitySegment[] segments = tracker.PendingSegments.Values.OrderBy(segment => segment.StartedAt).ToArray();
+        Assert.Equal(["editor", "browser", "browser", "browser"], segments.Select(segment => segment.ProcessName));
+        Assert.Equal((start, start.AddSeconds(5)), (segments[0].StartedAt, segments[0].EndedAt));
+        Assert.Equal((start.AddSeconds(5), start.AddSeconds(6)), (segments[1].StartedAt, segments[1].EndedAt));
+        Assert.Equal((start.AddSeconds(8), start.AddSeconds(10)), (segments[2].StartedAt, segments[2].EndedAt));
+        Assert.Equal((start.AddSeconds(10), start.AddSeconds(12)), (segments[3].StartedAt, segments[3].EndedAt));
+    }
+
     private static ActivitySignals Signals(string foreground, int idleSeconds = 0, bool playsVideo = false)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "editor", "browser" };

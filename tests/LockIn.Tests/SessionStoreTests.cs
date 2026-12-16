@@ -76,6 +76,25 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void TimelineSegmentsAreUpdatedInPlaceAndReadForOneLocalDay()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Test UTC+1", TimeSpan.FromHours(1), "Test UTC+1", "Test UTC+1");
+        var segment = new ActivitySegment(Guid.NewGuid(), "editor", Start, Start.AddMinutes(2));
+        var lateEvening = new ActivitySegment(Guid.NewGuid(), "browser",
+            new DateTimeOffset(2026, 1, 10, 23, 30, 0, TimeSpan.Zero), new DateTimeOffset(2026, 1, 10, 23, 40, 0, TimeSpan.Zero));
+        using (var store = new SessionStore(databasePath))
+        {
+            store.Save([], Guid.NewGuid(), TimeSpan.Zero, segments: [segment, lateEvening]);
+            store.Save([], Guid.NewGuid(), TimeSpan.Zero, segments: [segment with { EndedAt = Start.AddMinutes(5) }]);
+        }
+
+        using var reopened = new SessionStore(databasePath);
+        var day = new DateOnly(2026, 1, 10);
+        Assert.Equal([segment with { EndedAt = Start.AddMinutes(5) }], reopened.ReadTimeline(day, zone));
+        Assert.Equal([lateEvening], reopened.ReadTimeline(day.AddDays(1), zone));
+    }
+
+    [Fact]
     public void OlderDatabaseKeepsOpenTimeWithoutInventingAnEstimate()
     {
         using (var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False"))
