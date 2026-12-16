@@ -26,6 +26,10 @@ public partial class MainWindow
         return $"{previousTotal} | {change}";
     }
 
+    internal static string FormatAverageSession(PeriodUsage usage) => usage.AverageSession is TimeSpan average
+        ? $"Average session: {FormatDuration(average)} across {usage.SessionCount:N0} {(usage.SessionCount == 1 ? "session" : "sessions")}"
+        : "Average session: No sessions in this period yet";
+
     private sealed class UsageReport : INotifyPropertyChanged
     {
         private string search = "";

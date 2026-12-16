@@ -51,6 +51,31 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void AverageSessionCountsOnlySessionsInsideThePeriod()
+    {
+        using var store = new SessionStore(databasePath);
+        store.Save([
+            Session("editor", Start, 60),
+            Session("Editor", Start.AddMinutes(5), 120),
+            Session("browser", Start.AddMinutes(10), 30),
+            Session("editor", new DateTimeOffset(2026, 1, 10, 23, 50, 0, TimeSpan.Zero), 1200)
+        ], Guid.NewGuid(), TimeSpan.Zero);
+
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        PeriodUsage usage = store.ReadUsage(day, day.AddDays(1), TimeZoneInfo.Utc);
+
+        Assert.Equal(3, usage.SessionCount);
+        Assert.Equal(TimeSpan.FromSeconds(70), usage.AverageSession);
+        Assert.Equal(TimeSpan.FromSeconds(90), usage.Applications.Single(app => app.Name == "editor").AverageSession);
+        Assert.Equal(TimeSpan.FromSeconds(30), usage.Applications.Single(app => app.Name == "browser").AverageSession);
+
+        PeriodUsage nextDay = store.ReadUsage(day.AddDays(1), day.AddDays(2), TimeZoneInfo.Utc);
+        Assert.Equal(0, nextDay.SessionCount);
+        Assert.Null(nextDay.AverageSession);
+        Assert.Null(Assert.Single(nextDay.Applications).AverageSession);
+    }
+
+    [Fact]
     public void OlderDatabaseKeepsOpenTimeWithoutInventingAnEstimate()
     {
         using (var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False"))

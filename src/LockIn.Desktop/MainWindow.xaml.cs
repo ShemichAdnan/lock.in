@@ -370,7 +370,8 @@ public partial class MainWindow : Window
                 {
                     ApplicationClassification classification = applicationClassifications.GetValueOrDefault(app.Name);
                     return new UsageRow(app.Name, classification.Category, classification.ProductivityLabel,
-                        FormatDuration(app.Open), app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—");
+                        FormatDuration(app.Open), app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—",
+                        app.AverageSession is TimeSpan average ? FormatDuration(average) : "—");
                 })
                 .ToArray();
             string status = rows.Length == 0
@@ -388,8 +389,8 @@ public partial class MainWindow : Window
                 .Select(group => new CategoryUsageRow(group.Category,
                     group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison, peakHour, switchSummary),
-                BuildCategoryFilters());
+            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison, peakHour, switchSummary,
+                FormatAverageSession(usage)), BuildCategoryFilters());
         }
         catch (SqliteException)
         {
@@ -637,8 +638,10 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
-        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "", string PeakHour = "", string SwitchSummary = "");
-    private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated);
+        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "", string PeakHour = "", string SwitchSummary = "",
+        string AverageSession = "");
+    private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated,
+        string AverageSession);
     private sealed record CategoryUsageRow(string? Category, string Estimated);
     private sealed record CategoryApplicationRow(string Application, ApplicationClassification Classification)
     {

@@ -478,7 +478,8 @@ internal sealed partial class SessionStore : IDisposable
         command.Parameters.AddWithValue("$start", start);
         command.Parameters.AddWithValue("$end", end);
 
-        var byApp = new Dictionary<string, (long Open, long Estimated, bool HasEstimate)>(StringComparer.OrdinalIgnoreCase);
+        var byApp = new Dictionary<string, (long Open, long Estimated, bool HasEstimate, int Sessions, long SessionTicks)>(
+            StringComparer.OrdinalIgnoreCase);
         bool hasIncompleteEstimates = false;
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -495,7 +496,8 @@ internal sealed partial class SessionStore : IDisposable
             long estimated = hasEstimate ? reader.GetInt64(3) : 0;
             hasIncompleteEstimates |= !hasEstimate;
             var existing = byApp.GetValueOrDefault(name);
-            byApp[name] = (existing.Open + open, existing.Estimated + estimated, existing.HasEstimate || hasEstimate);
+            byApp[name] = (existing.Open + open, existing.Estimated + estimated, existing.HasEstimate || hasEstimate,
+                existing.Sessions + (withinPeriod ? 1 : 0), existing.SessionTicks + (withinPeriod ? duration : 0));
         }
 
         var apps = byApp
@@ -503,10 +505,16 @@ internal sealed partial class SessionStore : IDisposable
             .ThenByDescending(entry => entry.Value.Open)
             .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
             .Select(entry => new ApplicationUsage(entry.Key, TimeSpan.FromTicks(entry.Value.Open),
-                entry.Value.HasEstimate ? TimeSpan.FromTicks(entry.Value.Estimated) : null))
+                entry.Value.HasEstimate ? TimeSpan.FromTicks(entry.Value.Estimated) : null,
+                AverageSession(entry.Value.SessionTicks, entry.Value.Sessions)))
             .ToArray();
-        return new PeriodUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates);
+        int sessions = byApp.Values.Sum(value => value.Sessions);
+        return new PeriodUsage(apps, TimeSpan.FromTicks(byApp.Values.Sum(value => value.Estimated)), hasIncompleteEstimates,
+            sessions, AverageSession(byApp.Values.Sum(value => value.SessionTicks), sessions));
     }
+
+    private static TimeSpan? AverageSession(long totalTicks, int sessions) =>
+        sessions > 0 ? TimeSpan.FromTicks(totalTicks / sessions) : null;
 
     public void Save(IEnumerable<ApplicationSession> sessions, Guid runId, TimeSpan idleDuration,
         IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan>? hourlyUsage = null,
@@ -571,8 +579,9 @@ internal sealed partial class SessionStore : IDisposable
     }
 }
 
-internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates);
-internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated);
+internal sealed record PeriodUsage(IReadOnlyList<ApplicationUsage> Applications, TimeSpan Estimated, bool HasIncompleteEstimates,
+    int SessionCount = 0, TimeSpan? AverageSession = null);
+internal sealed record ApplicationUsage(string Name, TimeSpan Open, TimeSpan? Estimated, TimeSpan? AverageSession = null);
 internal readonly record struct ApplicationClassification(string? Category, string? ProductivityLabel, bool IsExcluded);
 internal enum LimitScope { Application, Category }
 internal readonly record struct ApplicationLimit(int DailyMinutes, int ExtraMinutes, bool IsPaused)

@@ -26,6 +26,16 @@ public sealed class UsageComparisonTests
             MainWindow.FormatUsageComparison(Usage(null), Usage(60), "Yesterday"));
     }
 
+    [Fact]
+    public void DescribesTheAverageSessionAndItsCount()
+    {
+        Assert.Equal("Average session: 00:01:10 across 3 sessions",
+            MainWindow.FormatAverageSession(Usage(60) with { SessionCount = 3, AverageSession = TimeSpan.FromSeconds(70) }));
+        Assert.Equal("Average session: 00:00:30 across 1 session",
+            MainWindow.FormatAverageSession(Usage(60) with { SessionCount = 1, AverageSession = TimeSpan.FromSeconds(30) }));
+        Assert.Equal("Average session: No sessions in this period yet", MainWindow.FormatAverageSession(Usage(null)));
+    }
+
     private static PeriodUsage Usage(int? seconds)
     {
         TimeSpan? estimate = seconds is int value ? TimeSpan.FromSeconds(value) : null;

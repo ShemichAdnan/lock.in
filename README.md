@@ -29,6 +29,8 @@ Each report compares the total recorded so far with the full previous calendar p
 
 **App switches** counts changes between different tracked apps in consecutive foreground samples. The count starts with this version and belongs to the local day of the new foreground sample.
 
+**Average session** divides the open time of sessions that started and ended within the period by their number. The **Avg. session** column shows the same average for each application. A session ends when the app's last window closes, at local midnight, or when tracking pauses for lock, sleep, or a manual pause. A session still in progress counts with its time so far. Older sessions that cross a report boundary are left out of the average.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.
