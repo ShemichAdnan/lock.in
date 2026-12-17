@@ -21,9 +21,9 @@ Closing the dashboard with **X** hides it in the Windows notification area while
 
 The dashboard refreshes its tables only while visible and not minimized. Sampling and SQLite checkpoints continue in the background, and reopening the dashboard shows the latest activity.
 
-The **Today**, **This Week**, and **This Month** tabs group saved open and estimated time by application. Reports use the local time zone, with weeks starting on Monday and months starting on the first calendar day. The selected report refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross a report boundary contribute their overlapping open time. Their estimated time is excluded when it cannot be assigned to the selected period.
+The **Daily**, **Weekly**, and **Monthly** tabs group saved open and estimated time by application. Reports use the local time zone, with weeks starting on Monday and months starting on the first calendar day. Each report opens on the current period, marked as so far. Use **Previous** and **Next** to view earlier periods, and **Today**, **This week**, or **This month** to return. Each tab remembers its period while LOCK.IN is running. A report for the current period refreshes after SQLite checkpoints. New sessions split at local midnight. Older sessions that cross a report boundary contribute their overlapping open time. Their estimated time is excluded when it cannot be assigned to the selected period.
 
-Each report compares the total recorded so far with the full previous calendar period. **Today** compares with yesterday, **This Week** with last week, and **This Month** with last month. The comparison shows a difference when both periods have recorded estimates.
+A summary above the application table describes the selected period. **Previous day**, **Previous week**, or **Previous month** compares the total with the full calendar period before it, and shows a difference when both periods have recorded estimates. The summary also lists the top three apps, the top category and focus sessions started in the period. Weekly and monthly reports add active days, the daily average on those days and the busiest day. A period without recorded estimates shows no summary.
 
 **Most active hour** shows the local hour with the most recorded **Estimated** time. The weekly and monthly reports combine matching hours across days. Hourly totals start with this version. Each tracking sample is assigned to the local hour in which it began.
 
@@ -32,8 +32,6 @@ Each report compares the total recorded so far with the full previous calendar p
 **Average session** divides the open time of sessions that started and ended within the period by their number. The **Avg. session** column shows the same average for each application. A session ends when the app's last window closes, at local midnight, or when tracking pauses for lock, sleep, or a manual pause. A session still in progress counts with its time so far. Older sessions that cross a report boundary are left out of the average.
 
 The **Timeline** tab lists when each application received **Estimated** time on the selected day, with start, end, category, and duration. A new entry starts when the credited app changes, after time without credited use, or at local midnight. Entries shorter than one minute are hidden by default, while the summary still counts them. The timeline starts with this version and is saved with the other activity about every five seconds.
-
-The **Weekly Summary** tab opens on the last full week, from Monday to Sunday. Use **Previous week** and **Next week** to move between weeks, up to the current week, which is marked as so far. The summary shows total **Estimated** use and the change from the week before. It also lists active days, the daily average on those days, the busiest day, the top three apps and the top category. The most active hour, app switches and focus sessions started that week are included too. A week without recorded estimates shows only a message.
 
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
@@ -63,9 +61,9 @@ The default build includes the .NET Desktop Runtime and places `LockIn.Desktop.e
 
 LOCK.IN also saves and ends the current sessions when Windows locks or prepares to sleep. All counters pause until Windows is awake and unlocked. The next observation begins new sessions, so the locked or sleeping interval does not get added to the totals.
 
-In **Focus Mode**, choose a session length and a reminder mode before starting. **Remind me about selected apps** sends a tray reminder when you switch to a selected app. **Remind me outside selected apps or categories** sends a reminder when you switch to a tracked app outside your choices. You can allow whole categories and individual apps in the same session. **Timer only** runs the countdown on its own.
+In the **Focus** tab, choose a session length and a reminder mode before starting. **Remind me about selected apps** sends a tray reminder when you switch to a selected app. **Remind me outside selected apps or categories** sends a reminder when you switch to a tracked app outside your choices. You can allow whole categories and individual apps in the same session. **Timer only** runs the countdown on its own.
 
-**Focus History** shows the latest 50 sessions, their planned and elapsed time, and whether they were completed or ended early. The summary includes all saved sessions. Paused time is excluded from elapsed time. Sessions are saved when they finish, when you end them, or when you exit LOCK.IN normally.
+The **History** panel next to the timer shows the latest 50 sessions, their planned and elapsed time, and whether they were completed or ended early. The summary includes all saved sessions. Paused time is excluded from elapsed time. Sessions are saved when they finish, when you end them, or when you exit LOCK.IN normally.
 
 ## Run locally
 

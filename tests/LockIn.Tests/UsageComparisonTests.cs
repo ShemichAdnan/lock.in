@@ -12,28 +12,32 @@ public sealed class UsageComparisonTests
     [InlineData(30, 0, "00:00:30 more so far")]
     public void ComparesRecordedEstimatesIncludingZero(int current, int previous, string expected)
     {
-        string comparison = MainWindow.FormatUsageComparison(Usage(current), Usage(previous), "Yesterday");
+        string comparison = MainWindow.FormatUsageComparison(Usage(current), Usage(previous), inProgress: true);
 
-        Assert.Equal($"Previous period (Yesterday) | {TimeSpan.FromSeconds(previous):hh\\:mm\\:ss} | {expected}", comparison);
+        Assert.Equal($"{TimeSpan.FromSeconds(previous):hh\\:mm\\:ss} · {expected}", comparison);
+    }
+
+    [Fact]
+    public void FinishedPeriodsAreNotMarkedSoFar()
+    {
+        Assert.Equal("00:01:00 · 00:00:30 more", MainWindow.FormatUsageComparison(Usage(90), Usage(60), inProgress: false));
     }
 
     [Fact]
     public void DistinguishesMissingEstimatesFromZero()
     {
-        Assert.Equal("Previous period (Yesterday) | No recorded estimate",
-            MainWindow.FormatUsageComparison(Usage(60), Usage(null), "Yesterday"));
-        Assert.Equal("Previous period (Yesterday) | 00:01:00",
-            MainWindow.FormatUsageComparison(Usage(null), Usage(60), "Yesterday"));
+        Assert.Equal("No recorded estimate", MainWindow.FormatUsageComparison(Usage(60), Usage(null), inProgress: true));
+        Assert.Equal("00:01:00", MainWindow.FormatUsageComparison(Usage(null), Usage(60), inProgress: true));
     }
 
     [Fact]
     public void DescribesTheAverageSessionAndItsCount()
     {
-        Assert.Equal("Average session: 00:01:10 across 3 sessions",
+        Assert.Equal("00:01:10 across 3 sessions",
             MainWindow.FormatAverageSession(Usage(60) with { SessionCount = 3, AverageSession = TimeSpan.FromSeconds(70) }));
-        Assert.Equal("Average session: 00:00:30 across 1 session",
+        Assert.Equal("00:00:30 across 1 session",
             MainWindow.FormatAverageSession(Usage(60) with { SessionCount = 1, AverageSession = TimeSpan.FromSeconds(30) }));
-        Assert.Equal("Average session: No sessions in this period yet", MainWindow.FormatAverageSession(Usage(null)));
+        Assert.Equal("No sessions in this period yet", MainWindow.FormatAverageSession(Usage(null)));
     }
 
     private static PeriodUsage Usage(int? seconds)

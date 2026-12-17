@@ -40,7 +40,7 @@ public partial class MainWindow : Window
 
     private bool CanRefreshDashboard => IsVisible && WindowState != WindowState.Minimized;
     private bool CanRefreshLive => CanRefreshDashboard && LiveTab.IsSelected;
-    private bool CanRefreshUsage => CanRefreshDashboard && (TodayTab.IsSelected || WeekTab.IsSelected || MonthTab.IsSelected);
+    private bool CanRefreshUsage => CanRefreshDashboard && SelectedReport is not null;
     private bool CanRefreshCategories => CanRefreshDashboard && CategoriesTab.IsSelected;
     private bool CanRefreshLimits => CanRefreshDashboard && LimitsTab.IsSelected;
 
@@ -50,9 +50,9 @@ public partial class MainWindow : Window
         this.sessionStore = sessionStore;
         (previousEstimated, previousIdle) = sessionStore.ReadTotals();
         applicationClassifications = sessionStore.ReadApplicationClassifications();
-        TodayTab.Content = new UsageReport();
-        WeekTab.Content = new UsageReport();
-        MonthTab.Content = new UsageReport();
+        DailyTab.Content = new UsageReport(ReportPeriod.Day);
+        WeeklyTab.Content = new UsageReport(ReportPeriod.Week);
+        MonthlyTab.Content = new UsageReport(ReportPeriod.Month);
         TimelineDate.SelectedDate = DateTime.Today;
         TimelineDate.DisplayDateEnd = DateTime.Today;
         categoryView = new(categoryApplications) { Filter = MatchesCategorySearch };
@@ -245,7 +245,10 @@ public partial class MainWindow : Window
             SetCheckpointStatus(needsRetry: false);
             if (CanRefreshUsage)
             {
-                RenderUsage();
+                if (ShowsCurrentPeriod)
+                {
+                    RenderUsage();
+                }
             }
             else if (CanRefreshCategories)
             {
@@ -262,11 +265,6 @@ public partial class MainWindow : Window
             else if (CanRefreshDashboard && TimelineTab.IsSelected && SelectedTimelineDate == DateOnly.FromDateTime(DateTime.Today))
             {
                 RefreshTimeline();
-            }
-            else if (CanRefreshDashboard && WeeklySummaryTab.IsSelected &&
-                weeklySummaryStart == LocalDay.StartOfWeek(DateOnly.FromDateTime(DateTime.Today)))
-            {
-                RefreshWeeklySummary();
             }
             return true;
         }
@@ -309,19 +307,12 @@ public partial class MainWindow : Window
         {
             RefreshFocusChoices();
             RefreshFocusTimer();
-        }
-        else if (FocusHistoryTab.IsSelected)
-        {
             RefreshFocusHistory();
         }
         else if (TimelineTab.IsSelected)
         {
             TimelineDate.DisplayDateEnd = DateTime.Today;
             RefreshTimeline();
-        }
-        else if (WeeklySummaryTab.IsSelected)
-        {
-            RefreshWeeklySummary();
         }
         else if (CanRefreshLive)
         {
@@ -330,93 +321,6 @@ public partial class MainWindow : Window
             RenderTrackingStatus();
         }
         RenderSavingStatus();
-    }
-
-    private void RenderUsage()
-    {
-        DateOnly date = DateOnly.FromDateTime(DateTime.Today);
-        displayedUsageDate = date;
-        var tab = (TabItem)DashboardTabs.SelectedItem;
-        var report = (UsageReport)tab.Content;
-        DateOnly firstDay;
-        DateOnly endExclusive;
-        DateOnly previousStart;
-        string previousLabel;
-        string dateLabel;
-        string period;
-        if (tab == MonthTab)
-        {
-            firstDay = LocalDay.StartOfMonth(date);
-            endExclusive = firstDay.AddMonths(1);
-            dateLabel = firstDay.ToString("Y");
-            period = "this month";
-            previousStart = firstDay.AddMonths(-1);
-            previousLabel = previousStart.ToString("Y");
-        }
-        else if (tab == WeekTab)
-        {
-            firstDay = LocalDay.StartOfWeek(date);
-            endExclusive = firstDay.AddDays(7);
-            dateLabel = $"{firstDay:d} – {endExclusive.AddDays(-1):d}";
-            period = "this week";
-            previousStart = firstDay.AddDays(-7);
-            previousLabel = $"{previousStart:d} to {firstDay.AddDays(-1):d}";
-        }
-        else
-        {
-            firstDay = date;
-            endExclusive = date.AddDays(1);
-            dateLabel = date.ToString("D");
-            period = "today";
-            previousStart = firstDay.AddDays(-1);
-            previousLabel = previousStart.ToString("D");
-        }
-
-        try
-        {
-            PeriodUsage usage = sessionStore.ReadUsage(firstDay, endExclusive, TimeZoneInfo.Local);
-            PeriodUsage previous = sessionStore.ReadUsage(previousStart, firstDay, TimeZoneInfo.Local);
-            string comparison = FormatUsageComparison(usage, previous, previousLabel);
-            var peak = sessionStore.ReadPeakHour(firstDay, endExclusive);
-            long? switches = sessionStore.ReadFocusSwitches(firstDay, endExclusive);
-            string switchSummary = switches is long count
-                ? $"App switches: {count:N0}"
-                : "App switches: No recorded data yet";
-            string peakHour = peak is { } busiest
-                ? $"Most active hour: {busiest.Hour:00}:00–{(busiest.Hour + 1) % 24:00}:00 · {FormatDuration(busiest.Estimated)}"
-                : "Most active hour: No hourly data yet";
-            string total = $"Total estimated use {period}   {FormatDuration(usage.Estimated)}";
-            UsageRow[] rows = usage.Applications
-                .Select(app =>
-                {
-                    ApplicationClassification classification = applicationClassifications.GetValueOrDefault(app.Name);
-                    return new UsageRow(app.Name, classification.Category, classification.ProductivityLabel,
-                        FormatDuration(app.Open), app.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—",
-                        app.AverageSession is TimeSpan average ? FormatDuration(average) : "—");
-                })
-                .ToArray();
-            string status = rows.Length == 0
-                ? $"No activity saved for {period} yet."
-                : usage.HasIncompleteEstimates
-                    ? "Some saved sessions have no estimate for this period and are excluded from the estimated total."
-                    : "";
-            CategoryUsageRow[] categories = usage.Applications
-                .GroupBy(app => applicationClassifications.GetValueOrDefault(app.Name).Category, StringComparer.OrdinalIgnoreCase)
-                .Select(group => (Category: group.Key, Estimated: group.Any(app => app.Estimated.HasValue)
-                    ? TimeSpan.FromTicks(group.Sum(app => app.Estimated?.Ticks ?? 0))
-                    : (TimeSpan?)null))
-                .OrderByDescending(group => group.Estimated)
-                .ThenBy(group => group.Category ?? "Uncategorized", StringComparer.OrdinalIgnoreCase)
-                .Select(group => new CategoryUsageRow(group.Category,
-                    group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
-                .ToArray();
-            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, comparison, peakHour, switchSummary,
-                FormatAverageSession(usage)), BuildCategoryFilters());
-        }
-        catch (SqliteException)
-        {
-            report.Update(new UsageSummary(dateLabel, "", [], [], "Could not load activity for this period."), BuildCategoryFilters());
-        }
     }
 
     private void RefreshCategories()
@@ -659,8 +563,8 @@ public partial class MainWindow : Window
 
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
-        IReadOnlyList<CategoryUsageRow> Categories, string Status, string Comparison = "", string PeakHour = "", string SwitchSummary = "",
-        string AverageSession = "");
+        IReadOnlyList<CategoryUsageRow> Categories, string Status, IReadOnlyList<SummaryLine> Lines,
+        string CurrentPeriodLabel, bool CanGoNext);
     private sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated,
         string AverageSession);
     private sealed record CategoryUsageRow(string? Category, string Estimated);

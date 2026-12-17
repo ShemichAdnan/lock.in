@@ -167,7 +167,7 @@ public partial class MainWindow
         }
 
         FocusSaveStatus.Text = "";
-        if (CanRefreshDashboard && FocusHistoryTab.IsSelected)
+        if (CanRefreshDashboard && FocusTab.IsSelected)
         {
             RefreshFocusHistory();
         }
