@@ -151,6 +151,34 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem x:Name="WeeklySummaryTab" Header="Weekly Summary">
+                <DockPanel Margin="16">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <Button Content="_Previous week" Click="ShowPreviousWeekSummary" Padding="12,4" Margin="0,0,8,0" />
+                            <Button x:Name="NextWeekSummaryButton" Content="_Next week" Click="ShowNextWeekSummary" Padding="12,4" />
+                        </WrapPanel>
+                        <TextBlock x:Name="WeeklySummaryTitle" Margin="0,12,0,0" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock x:Name="WeeklySummaryStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="WeeklySummaryLines" AutomationProperties.Name="Weekly summary">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="230" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
             <TabItem x:Name="CategoriesTab" Header="Categories">
                 <Grid Margin="16">
                     <Grid.RowDefinitions>

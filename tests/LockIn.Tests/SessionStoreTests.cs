@@ -402,6 +402,20 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void FocusTotalsCountOnlySessionsStartedInThePeriod()
+    {
+        TimeSpan planned = TimeSpan.FromMinutes(25);
+        using var store = new SessionStore(databasePath);
+        store.SaveFocusSession(new(Guid.NewGuid(), Start, planned, planned, true));
+        store.SaveFocusSession(new(Guid.NewGuid(), Start.AddHours(2), planned, TimeSpan.FromMinutes(5), false));
+        store.SaveFocusSession(new(Guid.NewGuid(), Start.AddDays(1), planned, planned, true));
+
+        var day = DateOnly.FromDateTime(Start.UtcDateTime);
+        Assert.Equal((2L, 1L), store.ReadFocusTotals(day, day.AddDays(1), TimeZoneInfo.Utc));
+        Assert.Equal((0L, 0L), store.ReadFocusTotals(day.AddDays(2), day.AddDays(3), TimeZoneInfo.Utc));
+    }
+
+    [Fact]
     public void PeakHourCombinesCheckpointsAndMatchingHoursAcrossDays()
     {
         var day = new DateOnly(2026, 1, 10);

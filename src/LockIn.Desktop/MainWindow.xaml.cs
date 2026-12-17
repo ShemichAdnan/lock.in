@@ -263,6 +263,11 @@ public partial class MainWindow : Window
             {
                 RefreshTimeline();
             }
+            else if (CanRefreshDashboard && WeeklySummaryTab.IsSelected &&
+                weeklySummaryStart == LocalDay.StartOfWeek(DateOnly.FromDateTime(DateTime.Today)))
+            {
+                RefreshWeeklySummary();
+            }
             return true;
         }
         catch (SqliteException)
@@ -313,6 +318,10 @@ public partial class MainWindow : Window
         {
             TimelineDate.DisplayDateEnd = DateTime.Today;
             RefreshTimeline();
+        }
+        else if (WeeklySummaryTab.IsSelected)
+        {
+            RefreshWeeklySummary();
         }
         else if (CanRefreshLive)
         {

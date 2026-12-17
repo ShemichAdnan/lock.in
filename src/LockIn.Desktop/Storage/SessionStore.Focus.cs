@@ -20,6 +20,21 @@ internal sealed partial class SessionStore
         command.ExecuteNonQuery();
     }
 
+    public (long Total, long Completed) ReadFocusTotals(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*), COUNT(CASE WHEN Completed = 1 THEN 1 END)
+            FROM FocusSessions
+            WHERE StartedAtUtcTicks >= $start AND StartedAtUtcTicks < $end;
+            """;
+        command.Parameters.AddWithValue("$start", LocalDay.StartUtc(firstDay, zone).UtcTicks);
+        command.Parameters.AddWithValue("$end", LocalDay.StartUtc(endExclusive, zone).UtcTicks);
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (reader.GetInt64(0), reader.GetInt64(1));
+    }
+
     public FocusHistory ReadFocusHistory(int limit)
     {
         using var command = connection.CreateCommand();

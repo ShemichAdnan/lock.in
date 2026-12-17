@@ -33,6 +33,8 @@ Each report compares the total recorded so far with the full previous calendar p
 
 The **Timeline** tab lists when each application received **Estimated** time on the selected day, with start, end, category, and duration. A new entry starts when the credited app changes, after time without credited use, or at local midnight. Entries shorter than one minute are hidden by default, while the summary still counts them. The timeline starts with this version and is saved with the other activity about every five seconds.
 
+The **Weekly Summary** tab opens on the last full week, from Monday to Sunday. Use **Previous week** and **Next week** to move between weeks, up to the current week, which is marked as so far. The summary shows total **Estimated** use and the change from the week before. It also lists active days, the daily average on those days, the busiest day, the top three apps and the top category. The most active hour, app switches and focus sessions started that week are included too. A week without recorded estimates shows only a message.
+
 **Estimated use by category** adds up the same estimates using each app's current category. Apps without a category appear under **Uncategorized**. A dash means the category has no recorded estimate for that period.
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.
