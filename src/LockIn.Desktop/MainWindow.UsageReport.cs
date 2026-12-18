@@ -55,6 +55,11 @@ public partial class MainWindow
         }
 
         var (firstDay, endExclusive) = PeriodBounds(report.Period, report.PeriodStart ?? currentStart);
+        if (report.DisplayedStart != firstDay)
+        {
+            report.DisplayedStart = firstDay;
+            report.ExportStatus = "";
+        }
         bool inProgress = report.PeriodStart is null;
         string noun = PeriodNoun(report.Period);
         string currentLabel = report.Period switch
@@ -119,11 +124,24 @@ public partial class MainWindow
     private sealed class UsageReport(ReportPeriod period) : INotifyPropertyChanged
     {
         private string search = "";
+        private string exportStatus = "";
         private CategoryFilterOption? selectedFilter;
 
         public event PropertyChangedEventHandler? PropertyChanged;
         public ReportPeriod Period { get; } = period;
         public DateOnly? PeriodStart { get; set; }
+        public DateOnly DisplayedStart { get; set; }
+        public bool CanExport => VisibleApplications.Count > 0;
+
+        public string ExportStatus
+        {
+            get => exportStatus;
+            set
+            {
+                exportStatus = value;
+                Notify(nameof(ExportStatus));
+            }
+        }
         public UsageSummary Summary { get; private set; } = new("", "", [], [], "", [], "", false);
         public IReadOnlyList<CategoryFilterOption> Filters { get; private set; } = [];
         public IReadOnlyList<UsageRow> VisibleApplications { get; private set; } = [];
@@ -175,6 +193,7 @@ public partial class MainWindow
                 .ToArray();
             Notify(nameof(VisibleApplications));
             Notify(nameof(FilterStatus));
+            Notify(nameof(CanExport));
         }
 
         private void Notify(string propertyName) => PropertyChanged?.Invoke(this, new(propertyName));

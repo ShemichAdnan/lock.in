@@ -37,6 +37,8 @@ The **Timeline** tab lists when each application received **Estimated** time on 
 
 Use **Search applications** and **Filter by category** in a report to narrow the application rows. The period total and category summary show the whole period. Each report remembers its filters while LOCK.IN is running.
 
+**Export CSV** saves the application rows currently shown in a report, after search and filter, with their category, productivity label, open, estimated and average session time. Durations use the `hh:mm:ss` format. The file is UTF-8 and uses the list separator of the Windows region settings, so spreadsheet apps on the same computer open it in columns. Values that start with `=`, `+`, `-` or `@` get a leading apostrophe, so they are not run as formulas.
+
 In **Categories**, select a tracked application and choose **Development**, **Gaming**, **Communication**, **Browsing**, or **Other**, or type a custom category. You can also give the app a productivity label such as `Study` or `Break`. Leave either field blank to clear it. Reports display the app's current category and label alongside past and present usage. You can search for applications by name, filter by category, and click a column header to sort the list.
 
 To stop recording new activity for an app, select it in **Categories**, check **Exclude from tracking**, and select **Save changes**. Its previously recorded sessions stay in the reports. To resume recording, clear the checkbox and save again. The setting applies to all windows with the same process name.

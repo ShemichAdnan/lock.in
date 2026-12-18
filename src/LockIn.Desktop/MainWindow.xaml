@@ -43,7 +43,11 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Button Grid.Column="2" Content="E_xport CSV" Click="ExportUsageCsv" Padding="10,3" Margin="12,0,0,0"
+                                VerticalAlignment="Bottom" IsEnabled="{Binding CanExport}"
+                                ToolTip="Save the applications shown below as a CSV file" />
                         <StackPanel Margin="0,0,12,0">
                             <Label Content="_Search applications" Target="{Binding ElementName=ReportSearch}" />
                             <TextBox x:Name="ReportSearch" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
@@ -87,6 +91,7 @@
                 </Grid>
                 <StackPanel Grid.Row="2" Margin="0,8,0,0">
                     <TextBlock Text="{Binding FilterStatus}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ExportStatus}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Summary.Status}" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
