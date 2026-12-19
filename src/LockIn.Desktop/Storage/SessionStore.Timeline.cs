@@ -5,7 +5,10 @@ namespace LockIn.Desktop.Storage;
 
 internal sealed partial class SessionStore
 {
-    public IReadOnlyList<ActivitySegment> ReadTimeline(DateOnly day, TimeZoneInfo zone)
+    public IReadOnlyList<ActivitySegment> ReadTimeline(DateOnly day, TimeZoneInfo zone) =>
+        ReadTimeline(day, day.AddDays(1), zone);
+
+    public IReadOnlyList<ActivitySegment> ReadTimeline(DateOnly firstDay, DateOnly endExclusive, TimeZoneInfo zone)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -14,8 +17,8 @@ internal sealed partial class SessionStore
             WHERE StartedAtUtcTicks >= $start AND StartedAtUtcTicks < $end
             ORDER BY StartedAtUtcTicks, Id;
             """;
-        command.Parameters.AddWithValue("$start", LocalDay.StartUtc(day, zone).UtcTicks);
-        command.Parameters.AddWithValue("$end", LocalDay.StartUtc(day.AddDays(1), zone).UtcTicks);
+        command.Parameters.AddWithValue("$start", LocalDay.StartUtc(firstDay, zone).UtcTicks);
+        command.Parameters.AddWithValue("$end", LocalDay.StartUtc(endExclusive, zone).UtcTicks);
 
         var segments = new List<ActivitySegment>();
         using var reader = command.ExecuteReader();

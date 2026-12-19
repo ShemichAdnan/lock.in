@@ -25,6 +25,17 @@ The **Daily**, **Weekly**, and **Monthly** tabs group saved open and estimated t
 
 A summary above the application table describes the selected period. **Previous day**, **Previous week**, or **Previous month** compares the total with the full calendar period before it, and shows a difference when both periods have recorded estimates. The summary also lists the top three apps, the top category and focus sessions started in the period. Weekly and monthly reports add active days, the daily average on those days and the busiest day. A period without recorded estimates shows no summary.
 
+**Insights** below the summary are suggestions built from simple rules on the recorded data, with at most five per period:
+
+- A stretch of 2 hours or more of recorded use without a 5-minute break, from the timeline.
+- At least 30 minutes of use between midnight and 5:00.
+- App switches more often than every 3 minutes of use, after at least an hour of use, with the hour that had the most switches.
+- The category with the largest rise from the previous period, at least 30 minutes and 25%. In a period still in progress, a rise is shown only once it already exceeds the whole previous period.
+- The category with the largest fall, with the same limits, for finished periods only.
+- All focus sessions completed, or fewer than half completed, once at least three were started in the period.
+
+The insights use data that LOCK.IN collects only from the versions that added the timeline, hourly totals and app switches.
+
 **Most active hour** shows the local hour with the most recorded **Estimated** time. The weekly and monthly reports combine matching hours across days. Hourly totals start with this version. Each tracking sample is assigned to the local hour in which it began.
 
 **App switches** counts changes between different tracked apps in consecutive foreground samples. The count starts with this version and belongs to the local day of the new foreground sample.

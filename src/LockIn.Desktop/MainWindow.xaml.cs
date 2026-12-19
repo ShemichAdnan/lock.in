@@ -564,7 +564,7 @@ public partial class MainWindow : Window
     private sealed record SessionRow(string Application, string Open, string Focus, string Background, string Media, string Estimated);
     private sealed record UsageSummary(string DateLabel, string TotalLabel, IReadOnlyList<UsageRow> Applications,
         IReadOnlyList<CategoryUsageRow> Categories, string Status, IReadOnlyList<SummaryLine> Lines,
-        string CurrentPeriodLabel, bool CanGoNext);
+        string CurrentPeriodLabel, bool CanGoNext, IReadOnlyList<string> Insights);
     internal sealed record UsageRow(string Application, string? Category, string? ProductivityLabel, string Open, string Estimated,
         string AverageSession);
     private sealed record CategoryUsageRow(string? Category, string Estimated);

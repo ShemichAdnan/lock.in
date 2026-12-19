@@ -21,6 +21,27 @@ internal sealed partial class SessionStore
         return reader.Read() ? (reader.GetInt32(0), TimeSpan.FromTicks(reader.GetInt64(1))) : null;
     }
 
+    public TimeSpan[]? ReadHourlyTotals(DateOnly firstDay, DateOnly endExclusive)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT LocalHour, SUM(EstimatedTicks)
+            FROM HourlyUsage
+            WHERE LocalDay >= $start AND LocalDay < $end
+            GROUP BY LocalHour;
+            """;
+        command.Parameters.AddWithValue("$start", firstDay.DayNumber);
+        command.Parameters.AddWithValue("$end", endExclusive.DayNumber);
+        using var reader = command.ExecuteReader();
+        TimeSpan[]? totals = null;
+        while (reader.Read())
+        {
+            totals ??= new TimeSpan[24];
+            totals[reader.GetInt32(0)] = TimeSpan.FromTicks(reader.GetInt64(1));
+        }
+        return totals;
+    }
+
     private static void SaveHourlyUsage(SqliteCommand command,
         IReadOnlyDictionary<(DateOnly Day, int Hour), TimeSpan> hourlyUsage)
     {

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using LockIn.Desktop.Insights;
 using LockIn.Desktop.Storage;
 using LockIn.Desktop.Tracking;
 using Microsoft.Data.Sqlite;
@@ -82,9 +83,13 @@ public partial class MainWindow
                 .Select(day => day is not null && day.Applications.Any(app => app.Estimated.HasValue) ? day.Estimated : (TimeSpan?)null)
                 .ToArray();
             var (focusTotal, focusCompleted) = sessionStore.ReadFocusTotals(firstDay, endExclusive, zone);
+            long? switches = sessionStore.ReadFocusSwitches(firstDay, endExclusive);
+            Func<string, string?> categoryOf = name => applicationClassifications.GetValueOrDefault(name).Category;
             IReadOnlyList<SummaryLine> lines = BuildPeriodSummary(new(report.Period, firstDay, inProgress, usage, previous, daily,
-                sessionStore.ReadPeakHour(firstDay, endExclusive), sessionStore.ReadFocusSwitches(firstDay, endExclusive),
-                focusTotal, focusCompleted), name => applicationClassifications.GetValueOrDefault(name).Category);
+                sessionStore.ReadPeakHour(firstDay, endExclusive), switches, focusTotal, focusCompleted), categoryOf);
+            IReadOnlyList<string> insights = UsageInsights.Build(new(noun, inProgress, usage, previous, categoryOf,
+                sessionStore.ReadTimeline(firstDay, endExclusive, zone), switches,
+                sessionStore.ReadHourlyTotals(firstDay, endExclusive), focusTotal, focusCompleted, zone));
 
             string total = $"Total estimated use{(inProgress ? " so far" : "")}   {FormatDuration(usage.Estimated)}";
             UsageRow[] rows = usage.Applications
@@ -111,13 +116,13 @@ public partial class MainWindow
                 .Select(group => new CategoryUsageRow(group.Category,
                     group.Estimated is TimeSpan estimated ? FormatDuration(estimated) : "—"))
                 .ToArray();
-            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, lines, currentLabel, !inProgress),
+            report.Update(new UsageSummary(dateLabel, total, rows, categories, status, lines, currentLabel, !inProgress, insights),
                 BuildCategoryFilters());
         }
         catch (SqliteException)
         {
             report.Update(new UsageSummary(dateLabel, "", [], [], "Could not load activity for this period.", [],
-                currentLabel, !inProgress), BuildCategoryFilters());
+                currentLabel, !inProgress, []), BuildCategoryFilters());
         }
     }
 
@@ -142,7 +147,7 @@ public partial class MainWindow
                 Notify(nameof(ExportStatus));
             }
         }
-        public UsageSummary Summary { get; private set; } = new("", "", [], [], "", [], "", false);
+        public UsageSummary Summary { get; private set; } = new("", "", [], [], "", [], "", false, []);
         public IReadOnlyList<CategoryFilterOption> Filters { get; private set; } = [];
         public IReadOnlyList<UsageRow> VisibleApplications { get; private set; } = [];
         public string FilterStatus => Summary.Applications.Count > 0 && VisibleApplications.Count == 0
